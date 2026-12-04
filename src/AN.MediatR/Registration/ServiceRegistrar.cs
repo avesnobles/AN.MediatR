@@ -45,6 +45,8 @@ public static class ServiceRegistrar
 
         var assembliesToScan = configuration.AssembliesToRegister.Distinct().ToArray();
 
+        configuration.ScannedOpenProcessorRegistrations.Clear();
+
         ConnectImplementationsToTypesClosing(typeof(IRequestHandler<,>), services, assembliesToScan, false, configuration, cancellationToken);
         ConnectImplementationsToTypesClosing(typeof(IRequestHandler<>), services, assembliesToScan, false, configuration, cancellationToken);
         ConnectImplementationsToTypesClosing(typeof(INotificationHandler<>), services, assembliesToScan, true, configuration);
@@ -83,9 +85,20 @@ public static class ServiceRegistrar
                 .Where(configuration.TypeEvaluator)
                 .ToList();
 
+            var isProcessorInterface = multiOpenInterface == typeof(IRequestPreProcessor<>)
+                || multiOpenInterface == typeof(IRequestPostProcessor<,>);
+
             foreach (var type in concretions)
             {
-                services.AddTransient(multiOpenInterface, type);
+                var descriptor = new ServiceDescriptor(multiOpenInterface, type, ServiceLifetime.Transient);
+                services.Add(descriptor);
+
+                // Remembered so AddRequiredServices can apply the closing strategy to these registrations only,
+                // and not to open processors the caller registered
+                if (isProcessorInterface)
+                {
+                    configuration.ScannedOpenProcessorRegistrations.Add(descriptor);
+                }
             }
         }
     }
@@ -731,10 +744,12 @@ public static class ServiceRegistrar
         && !(closingStrategy == OpenBehaviorClosingStrategy.CloseInContainer
              && CanBeClosedFromServiceType(serviceDescriptor.ImplementationType, openServiceType));
 
+    // Only the registrations added by assembly scanning are taken. An open processor the caller registered
+    // is left as it is: replacing it with closed registrations would drop it for requests outside the scanned assemblies.
     private static List<ServiceDescriptor> TakeOpenRegistrationsRequiringExplicitClosing(
-        IServiceCollection services, Type openServiceType, OpenBehaviorClosingStrategy closingStrategy)
+        IServiceCollection services, IEnumerable<ServiceDescriptor> scannedRegistrations, Type openServiceType, OpenBehaviorClosingStrategy closingStrategy)
     {
-        var taken = services.Where(d => RequiresExplicitClosing(d, openServiceType, closingStrategy)).ToList();
+        var taken = scannedRegistrations.Where(d => RequiresExplicitClosing(d, openServiceType, closingStrategy)).ToList();
         foreach (var descriptor in taken)
         {
             services.Remove(descriptor);
@@ -800,8 +815,8 @@ public static class ServiceRegistrar
         // Open processors found by AutoRegisterRequestProcessors were added to services directly during scanning;
         // the ones the container can't close positionally go through the same closing strategy as explicitly added ones,
         // so they aren't registered both open and closed
-        var autoRegisteredPreProcessors = TakeOpenRegistrationsRequiringExplicitClosing(services, typeof(IRequestPreProcessor<>), serviceConfiguration.OpenBehaviorClosingStrategy);
-        var autoRegisteredPostProcessors = TakeOpenRegistrationsRequiringExplicitClosing(services, typeof(IRequestPostProcessor<,>), serviceConfiguration.OpenBehaviorClosingStrategy);
+        var autoRegisteredPreProcessors = TakeOpenRegistrationsRequiringExplicitClosing(services, serviceConfiguration.ScannedOpenProcessorRegistrations, typeof(IRequestPreProcessor<>), serviceConfiguration.OpenBehaviorClosingStrategy);
+        var autoRegisteredPostProcessors = TakeOpenRegistrationsRequiringExplicitClosing(services, serviceConfiguration.ScannedOpenProcessorRegistrations, typeof(IRequestPostProcessor<,>), serviceConfiguration.OpenBehaviorClosingStrategy);
 
         RegisterOpenGenericServices(services, autoRegisteredPreProcessors, typeof(IRequestPreProcessor<>), requests, serviceConfiguration.OpenBehaviorClosingStrategy);
         RegisterOpenGenericServices(services, autoRegisteredPostProcessors, typeof(IRequestPostProcessor<,>), requests, serviceConfiguration.OpenBehaviorClosingStrategy);

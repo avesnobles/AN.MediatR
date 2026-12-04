@@ -81,7 +81,7 @@ Como el fork ya usa namespaces e IDs `AN.MediatR`, su versión debe seguir su pr
 ### Herramientas locales
 
 - Git con acceso de escritura al remoto del fork.
-- SDKs de .NET 8, 9 y 10. En Windows se debe poder compilar también `net462`.
+- SDKs de .NET 10 y 11. En Windows se debe poder compilar también `net462`.
 - PowerShell 7 o Windows PowerShell para los scripts `.ps1`.
 - Una API key con permiso de publicación para el propietario de los paquetes `AN.MediatR` y `AN.MediatR.Contracts`.
 

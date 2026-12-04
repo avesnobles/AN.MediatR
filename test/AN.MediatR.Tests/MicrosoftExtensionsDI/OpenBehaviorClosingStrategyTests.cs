@@ -30,9 +30,14 @@ public class OpenBehaviorClosingStrategyTests
         public List<string> Messages { get; } = new();
     }
 
+    public interface IClosingLogged
+    {
+        Log Log { get; }
+    }
+
     // Handlers log through the request rather than injecting Log, since other tests
     // scan this assembly and resolve handlers without registering Log
-    public class ClosingListPing(Log log) : IRequest<List<Pong>>
+    public class ClosingListPing(Log log) : IRequest<List<Pong>>, IClosingLogged
     {
         public Log Log { get; } = log;
     }
@@ -89,6 +94,18 @@ public class OpenBehaviorClosingStrategyTests
         }
     }
 
+    // Logs through the request and is constrained to IClosingLogged, so tests that scan this assembly
+    // with AutoRegisterRequestProcessors don't get it applied to their own requests
+    public class NestedListPostProcessor<TRequest, TItem> : IRequestPostProcessor<TRequest, List<TItem>>
+        where TRequest : IClosingLogged, IRequest<List<TItem>>
+    {
+        public Task Process(TRequest request, List<TItem> response, CancellationToken cancellationToken)
+        {
+            request.Log.Messages.Add("Nested post-processor");
+            return Task.CompletedTask;
+        }
+    }
+
     public class GenericTuplePing<TLeft, TRight> : IRequest<Tuple<TLeft, TRight>> { }
     public class GenericVoidPing<T> : IRequest { }
 
@@ -114,7 +131,10 @@ public class OpenBehaviorClosingStrategyTests
         }
     }
 
-    private static IServiceCollection CreateServices(Type openBehaviorType, OpenBehaviorClosingStrategy? strategy = null)
+    private static IServiceCollection CreateServices(Type openBehaviorType, OpenBehaviorClosingStrategy? strategy = null) =>
+        CreateServices(cfg => cfg.AddOpenBehavior(openBehaviorType), strategy);
+
+    private static IServiceCollection CreateServices(Action<MediatRServiceConfiguration> configure, OpenBehaviorClosingStrategy? strategy = null)
     {
         IServiceCollection services = new ServiceCollection();
         services.AddSingleton<Log>();
@@ -122,7 +142,7 @@ public class OpenBehaviorClosingStrategyTests
         {
             cfg.RegisterServicesFromAssemblyContaining<OpenBehaviorClosingStrategyTests>();
             if (strategy != null) cfg.OpenBehaviorClosingStrategy = strategy.Value;
-            cfg.AddOpenBehavior(openBehaviorType);
+            configure(cfg);
         });
         return services;
     }
@@ -191,5 +211,62 @@ public class OpenBehaviorClosingStrategyTests
         services.Where(d => d.ImplementationType is { IsGenericType: true } t && t.GetGenericTypeDefinition() == openBehaviorType)
             .ShouldHaveSingleItem()
             .ServiceType.ShouldBe(typeof(IPipelineBehavior<,>));
+    }
+
+    [Theory]
+    [MemberData(nameof(AllContainers))]
+    public async Task Should_apply_auto_registered_nested_generic_processor_once_when_also_added_explicitly(string container)
+    {
+        var provider = Containers[container](CreateServices(cfg =>
+        {
+            // Other tests in this assembly declare open processors with dependencies this container doesn't have
+            cfg.TypeEvaluator = type => type.DeclaringType == typeof(OpenBehaviorClosingStrategyTests);
+            cfg.AutoRegisterRequestProcessors = true;
+            cfg.AddOpenRequestPostProcessor(typeof(NestedListPostProcessor<,>));
+        }));
+
+        await provider.GetRequiredService<IMediator>().Send(new ClosingListPing(provider.GetRequiredService<Log>()));
+
+        provider.GetRequiredService<Log>().Messages.ShouldBe(new[] { "Handler", "Nested post-processor" });
+    }
+
+    // Fork-specific: only the open processors added by assembly scanning are replaced by closed registrations.
+    // An open processor the caller registered before AddMediatR stays as it is.
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void Should_leave_caller_registered_open_processor_as_it_is(bool autoRegisterRequestProcessors, int expectedClosedRegistrations)
+    {
+        IServiceCollection services = new ServiceCollection();
+        services.AddSingleton<Log>();
+        services.AddTransient(typeof(IRequestPostProcessor<,>), typeof(NestedListPostProcessor<,>));
+        var callerRegistration = services.Last();
+
+        services.AddMediatR(cfg =>
+        {
+            cfg.RegisterServicesFromAssemblyContaining<OpenBehaviorClosingStrategyTests>();
+            cfg.AutoRegisterRequestProcessors = autoRegisterRequestProcessors;
+        });
+
+        services.Where(d => d.ImplementationType == typeof(NestedListPostProcessor<,>))
+            .ShouldHaveSingleItem()
+            .ShouldBeSameAs(callerRegistration);
+        services.Count(d => d.ImplementationType == typeof(NestedListPostProcessor<ClosingListPing, Pong>))
+            .ShouldBe(expectedClosedRegistrations);
+    }
+
+    // Assembly scanning only picks up open processors with as many type parameters as the service interface.
+    // Processors with extra type parameters have to be added with AddOpenRequestPreProcessor / AddOpenRequestPostProcessor.
+    [Fact]
+    public void Should_not_auto_register_open_processors_with_extra_type_parameters()
+    {
+        var services = CreateServices(cfg => cfg.AutoRegisterRequestProcessors = true);
+
+        services.Select(d => d.ImplementationType)
+            .Where(t => t is { IsGenericType: true })
+            .Select(t => t!.GetGenericTypeDefinition())
+            .ShouldNotContain(t =>
+                t == typeof(OpenGenericConstraintInferenceTests.ContextPreProcessor<,>)
+                || t == typeof(OpenGenericConstraintInferenceTests.ContextPostProcessor<,,>));
     }
 }

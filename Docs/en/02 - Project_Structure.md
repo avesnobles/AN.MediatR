@@ -33,7 +33,7 @@ The main library. Produces the `AN.MediatR` NuGet package.
   - `AN.MediatR.Contracts` (version calculated by MinVer from the release tag).
   - `Microsoft.Bcl.AsyncInterfaces` v10.0.0 (only on `netstandard2.0`) — provides `IAsyncEnumerable<T>`.
   - `Microsoft.Extensions.DependencyInjection.Abstractions` v10.0.0.
-  - `Microsoft.SourceLink.GitHub` 8.0.0 (dev-only).
+  - `Microsoft.SourceLink.GitHub` 10.0.402 (dev-only).
   - `MinVer` 6.0.0 (dev-only).
 
 Folder layout:

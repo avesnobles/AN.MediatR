@@ -118,6 +118,8 @@ cfg.AutoRegisterRequestProcessors = true;
 
 Habilita escaneo de implementaciones de `IRequestPreProcessor<>` / `IRequestPostProcessor<,>`. Desactivado por defecto.
 
+El escaneo solo recoge procesadores genéricos abiertos con tantos parámetros de tipo como la interfaz de servicio (uno para `IRequestPreProcessor<>`, dos para `IRequestPostProcessor<,>`). Un procesador abierto con parámetros de tipo adicionales, como `ContextPreProcessor<TRequest, TDbContext>`, queda fuera del escaneo: añádelo con `AddOpenRequestPreProcessor` / `AddOpenRequestPostProcessor`.
+
 ### Registro de comportamientos / procesadores (ver [Interfaces Principales](04%20-%20Interfaces_Principales.md))
 
 ```csharp
@@ -300,7 +302,9 @@ public static void AddRequiredServices(IServiceCollection services, MediatRServi
 
 Para esos casos, `RegisterClosedImplementations` recorre cada `IRequest`, `IRequest<T>` (o `IStreamRequest<T>` en los stream behaviors) de los ensamblados escaneados, empareja estructuralmente los argumentos del servicio (`TryMatchType`), infiere el resto de parámetros de tipo a partir de las restricciones genéricas (`ExpandBindingsFromConstraints`) y registra una implementación explícitamente cerrada por cada match. Las combinaciones que no cumplen todas las restricciones se descartan. Si un parámetro de tipo no se puede inferir de ningún modo, `ValidateTypeParametersCanBeInferred` lanza `InvalidOperationException` durante `AddMediatR(...)`.
 
-Esto cubre pipeline behaviors, stream behaviors y pre/post-procesadores, tanto los añadidos explícitamente como los encontrados por `AutoRegisterRequestProcessors`. Los registros con clave (keyed) no se tocan.
+Esto cubre los pipeline behaviors, stream behaviors y pre/post-procesadores añadidos mediante la configuración (`AddOpenBehavior`, `AddOpenStreamBehavior`, `AddOpenRequestPreProcessor`, `AddOpenRequestPostProcessor`) y los procesadores abiertos encontrados por `AutoRegisterRequestProcessors`. Recuerda que el escaneo solo encuentra procesadores con tantos parámetros de tipo como la interfaz de servicio, así que de los escaneados solo se cierran así los que tienen un genérico anidado o parámetros reordenados.
+
+Los registros que añadas tú al `IServiceCollection` se dejan como están, tengan clave (keyed) o no: AN.MediatR solo sustituye los registros abiertos que ha creado él.
 
 No tienes que hacer nada especial — simplemente registra el behavior abierto con `cfg.AddOpenBehavior(typeof(MyBehavior<,>))` y AN.MediatR se encarga del cierre. Para dejarle el cierre al contenedor, ver [Estrategia de cierre de comportamientos abiertos](#estrategia-de-cierre-de-comportamientos-abiertos).
 

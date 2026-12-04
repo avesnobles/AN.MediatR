@@ -118,6 +118,8 @@ cfg.AutoRegisterRequestProcessors = true;
 
 Enables scanning for `IRequestPreProcessor<>` / `IRequestPostProcessor<,>` implementations. Off by default (you must call `AddRequestPreProcessor` / `AddRequestPostProcessor` explicitly).
 
+The scan only picks up open generic processors with as many type parameters as the service interface (one for `IRequestPreProcessor<>`, two for `IRequestPostProcessor<,>`). An open processor with extra type parameters, such as `ContextPreProcessor<TRequest, TDbContext>`, is ignored by the scan: add it with `AddOpenRequestPreProcessor` / `AddOpenRequestPostProcessor`.
+
 ### Behavior / processor registration (see [Core Interfaces](04%20-%20Core_Interfaces.md))
 
 ```csharp
@@ -321,7 +323,9 @@ public static void AddRequiredServices(IServiceCollection services, MediatRServi
 
 For those, `RegisterClosedImplementations` walks every `IRequest`, `IRequest<T>` (or `IStreamRequest<T>` for stream behaviors) in the scanned assemblies, matches the service arguments structurally (`TryMatchType`), infers the remaining type parameters from the generic constraints (`ExpandBindingsFromConstraints`) and registers an explicitly-closed implementation for each match. Combinations that don't satisfy every constraint are discarded. If a type parameter can't be inferred at all, `ValidateTypeParametersCanBeInferred` throws `InvalidOperationException` during `AddMediatR(...)`.
 
-This covers pipeline behaviors, stream behaviors and pre/post-processors, whether added explicitly or found by `AutoRegisterRequestProcessors`. Keyed registrations are left untouched.
+This covers pipeline behaviors, stream behaviors and pre/post-processors added through the configuration (`AddOpenBehavior`, `AddOpenStreamBehavior`, `AddOpenRequestPreProcessor`, `AddOpenRequestPostProcessor`), and the open processors found by `AutoRegisterRequestProcessors`. Remember that the scan only finds processors with as many type parameters as the service interface, so among the scanned ones only those with a nested generic or reordered parameters are closed this way.
+
+Registrations you add to the `IServiceCollection` yourself are left as they are, whether keyed or not: AN.MediatR only replaces the open registrations it created.
 
 You don't need to do anything special — just register the open behavior with `cfg.AddOpenBehavior(typeof(MyBehavior<,>))` and AN.MediatR handles the closing. To leave the closing to the container instead, see [Open behavior closing strategy](#open-behavior-closing-strategy).
 

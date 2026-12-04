@@ -5,13 +5,13 @@
 | Area | Technology / Version |
 |------|----------------------|
 | Language | C# 13 (`LangVersion` = `13.0` in `Directory.Build.props`) |
-| Runtime | .NET Standard 2.0, .NET 8, .NET 9, .NET 10, .NET Framework 4.6.2 (Windows only) |
+| Runtime | .NET Standard 2.0, .NET 10, .NET 11, .NET Framework 4.6.2 (Windows only). Apps on .NET 8 or .NET 9 use the .NET Standard 2.0 build |
 | Target frameworks (`MediatR`) | `netstandard2.0;net10.0;net11.0` (+ `net462` on Windows) |
 | Target frameworks (`AN.MediatR.Contracts`) | `netstandard2.0` |
 | DI abstractions | `Microsoft.Extensions.DependencyInjection.Abstractions` (v10.0.0) |
 | Polyfill | `IsExternalInit` (so `init` works on netstandard2.0) |
 | Async polyfill | `Microsoft.Bcl.AsyncInterfaces` (v10.0.0, only on netstandard2.0) |
-| Source linking | `Microsoft.SourceLink.GitHub` (8.0.0) |
+| Source linking | `Microsoft.SourceLink.GitHub` (10.0.402) |
 | Versioning | `MinVer` (6.0.0) with tag prefix `v` |
 | Signing | Strong-named with `AN.MediatR.snk` |
 | Package license | **Apache-2.0** (both `AN.MediatR` and `AN.MediatR.Contracts`) |

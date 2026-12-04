@@ -53,6 +53,11 @@ public class MediatRServiceConfiguration
     internal List<Assembly> AssembliesToRegister { get; } = new();
 
     /// <summary>
+    /// Open request pre/post processor registrations added by the last assembly scan (<see cref="AutoRegisterRequestProcessors"/>)
+    /// </summary>
+    internal List<ServiceDescriptor> ScannedOpenProcessorRegistrations { get; } = new();
+
+    /// <summary>
     /// List of behaviors to register in specific order
     /// </summary>
     public List<ServiceDescriptor> BehaviorsToRegister { get; } = new();

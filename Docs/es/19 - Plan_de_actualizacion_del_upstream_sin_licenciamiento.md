@@ -243,6 +243,12 @@ Antes de esta actualización, el código de producción del fork coincidía con 
 - `MinVerMinimumMajorMinor` 15.0: el fork tiene su propia numeración de versiones.
 - La migración de la documentación a Read the Docs (#1195) y los cambios de `release.yml` (trusted publishing, ramas `release/**`).
 
+### Desviaciones respecto al upstream
+
+- **Cierre explícito limitado a los procesadores creados por el escaneo.** En el upstream, `ServiceRegistrar.TakeOpenRegistrationsRequiringExplicitClosing` recorre todo el `IServiceCollection`, así que también retira un `IRequestPreProcessor<>` / `IRequestPostProcessor<,>` abierto que haya registrado quien llama y lo sustituye por registros cerrados solo para las requests escaneadas, incluso con `AutoRegisterRequestProcessors = false`. En el fork, `AddMediatRClasses` anota en `MediatRServiceConfiguration.ScannedOpenProcessorRegistrations` (interno) los registros que añade el escaneo y solo esos pasan por la estrategia de cierre. Cubierto por `Should_leave_caller_registered_open_processor_as_it_is`. Al portar futuros cambios de ese método hay que conservar esta diferencia.
+
+Se mantiene, igual que en el upstream, que el escaneo de `AutoRegisterRequestProcessors` solo recoge procesadores abiertos con tantos parámetros de tipo como la interfaz de servicio; los que tienen parámetros adicionales hay que añadirlos con `AddOpenRequestPreProcessor` / `AddOpenRequestPostProcessor`. Cubierto por `Should_not_auto_register_open_processors_with_extra_type_parameters`.
+
 ### Pendiente o aplazado
 
 - **Central Package Management** (#1188) y **xUnit v3** (#1189): cambios de infraestructura de tests sin efecto en el paquete. No adoptados.
