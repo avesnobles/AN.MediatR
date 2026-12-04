@@ -13,7 +13,7 @@ El repositorio usa [MinVer](https://github.com/adamralph/minver) para derivar ve
 | Proyecto | Paquete esperado | Frameworks |
 |---|---|---|
 | `src/AN.MediatR.Contracts/AN.MediatR.Contracts.csproj` | `AN.MediatR.Contracts.<versión>.nupkg` | `netstandard2.0` |
-| `src/AN.MediatR/AN.MediatR.csproj` | `AN.MediatR.<versión>.nupkg` | `netstandard2.0`, `net8.0`, `net9.0`, `net10.0` y `net462` en Windows |
+| `src/AN.MediatR/AN.MediatR.csproj` | `AN.MediatR.<versión>.nupkg` | `netstandard2.0`, `net10.0`, `net11.0` y `net462` en Windows |
 | `src/AN.MediatR.Extensions.Autofac.DependencyInjection/AN.MediatR.Extensions.Autofac.DependencyInjection.csproj` | `AN.MediatR.Extensions.Autofac.DependencyInjection.<versión>.nupkg` | `netstandard2.0` |
 
 Los tres proyectos generan también un paquete de símbolos `.snupkg`. El paquete principal tiene una referencia de proyecto hacia `AN.MediatR.Contracts`; al empaquetarlo debe aparecer una dependencia NuGet hacia la versión publicada de contratos. Los tags anteriores a la incorporación de Autofac sólo generan y publican los paquetes que existían en ese tag; para publicar la integración se debe crear una nueva release taggeada que la contenga.

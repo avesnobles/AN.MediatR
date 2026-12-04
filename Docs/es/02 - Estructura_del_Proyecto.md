@@ -22,7 +22,7 @@ AN.MediatR se organiza en tres carpetas principales dentro del repositorio:
 
 La librería principal. Produce el paquete NuGet `AN.MediatR`.
 
-- **Frameworks destino**: `netstandard2.0;net8.0;net9.0;net10.0` (más `net462` en Windows).
+- **Frameworks destino**: `netstandard2.0;net10.0;net11.0` (más `net462` en Windows).
 - **Nullable**: activado.
 - **Strong-named**: sí, mediante `..\..\AN.MediatR.snk`.
 - **Documentación XML**: generada (`GenerateDocumentationFile = true`).

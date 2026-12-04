@@ -22,7 +22,7 @@ AN.MediatR is organized into three top-level folders inside the repository:
 
 The main library. Produces the `AN.MediatR` NuGet package.
 
-- **Target frameworks**: `netstandard2.0;net8.0;net9.0;net10.0` (plus `net462` on Windows).
+- **Target frameworks**: `netstandard2.0;net10.0;net11.0` (plus `net462` on Windows).
 - **Nullable**: enabled.
 - **Strong-named**: yes, via `..\..\AN.MediatR.snk`.
 - **XML docs**: generated (`GenerateDocumentationFile = true`).

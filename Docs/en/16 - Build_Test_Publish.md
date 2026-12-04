@@ -172,10 +172,11 @@ Environment variables used by `Push.ps1`:
 | TFM | Notes |
 |-----|-------|
 | `netstandard2.0` | The widest compatibility target — used from any runtime that supports .NET Standard 2.0 (Xamarin, Unity, older .NET Framework). Depends on `Microsoft.Bcl.AsyncInterfaces` for `IAsyncEnumerable` support. |
-| `net8.0` | Current LTS .NET. |
-| `net9.0` | Current STS .NET. |
-| `net10.0` | Upcoming LTS — supported as soon as the SDK is available. |
+| `net10.0` | Current LTS .NET. |
+| `net11.0` | Current STS .NET. |
 | `net462` | .NET Framework 4.6.2, only produced on Windows builds (conditional in `AN.MediatR.csproj`). |
+
+The `net8.0` and `net9.0` builds were removed when both runtimes reached end of support (November 2026). Apps still on .NET 8 or .NET 9 can install the package and get the `netstandard2.0` build, which has the same public API.
 
 `AN.MediatR.Contracts` targets only `netstandard2.0`. Since it has no runtime logic, one TFM suffices.
 

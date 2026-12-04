@@ -160,15 +160,16 @@ Variables de entorno usadas por `Push.ps1`:
 
 ## Matriz de frameworks destino
 
-`AN.MediatR` produce binarios para dos TFMs:
+`AN.MediatR` produce binarios para varios TFMs:
 
 | TFM | Notas |
 |-----|-------|
 | `netstandard2.0` | Compatibilidad más amplia. Depende de `Microsoft.Bcl.AsyncInterfaces` para `IAsyncEnumerable`. |
-| `net8.0` | LTS actual. |
-| `net9.0` | STS actual. |
-| `net10.0` | Próxima LTS — soportado en cuanto el SDK esté disponible. |
+| `net10.0` | LTS actual. |
+| `net11.0` | STS actual. |
 | `net462` | .NET Framework 4.6.2, solo producido en builds Windows (condicional en `AN.MediatR.csproj`). |
+
+Los builds `net8.0` y `net9.0` se retiraron cuando ambos runtimes salieron de soporte (noviembre de 2026). Las apps que sigan en .NET 8 o .NET 9 pueden instalar el paquete y reciben el build `netstandard2.0`, con la misma API pública.
 
 `AN.MediatR.Contracts` apunta solo a `netstandard2.0`.
 

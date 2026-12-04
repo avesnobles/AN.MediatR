@@ -6,7 +6,7 @@
 |------|----------------------|
 | Lenguaje | C# 13 (`LangVersion` = `13.0` en `Directory.Build.props`) |
 | Runtime | .NET Standard 2.0, .NET 8, .NET 9, .NET 10, .NET Framework 4.6.2 (solo Windows) |
-| Frameworks destino (`MediatR`) | `netstandard2.0;net8.0;net9.0;net10.0` (+ `net462` en Windows) |
+| Frameworks destino (`MediatR`) | `netstandard2.0;net10.0;net11.0` (+ `net462` en Windows) |
 | Frameworks destino (`AN.MediatR.Contracts`) | `netstandard2.0` |
 | Abstracciones DI | `Microsoft.Extensions.DependencyInjection.Abstractions` (v10.0.0) |
 | Polyfill | `IsExternalInit` (para que `init` funcione en netstandard2.0) |

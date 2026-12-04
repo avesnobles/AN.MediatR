@@ -289,7 +289,26 @@ public class UnwrapResultBehavior<TRequest, T> : IPipelineBehavior<TRequest, Res
 
 entonces el tipo de respuesta contiene un genérico anidado (`Result<T>`). El mapeo posicional de genéricos abiertos de `Microsoft.Extensions.DependencyInjection` no puede cerrar `Result<T>` a partir de `(TRequest, TResponse)`.
 
-AN.MediatR lo detecta (`HasNestedGenericResponseType` en `ServiceRegistrar`) y **cierra explícitamente** el comportamiento para cada par request/response encontrado en los ensamblados escaneados. Es una característica silenciosa y automática — tú solo registras el comportamiento abierto como siempre.
+AN.MediatR lo detecta (`RequiresExplicitClosing` en `ServiceRegistrar`) y **cierra explícitamente** el comportamiento para cada par request/response encontrado en los ensamblados escaneados. Es una característica silenciosa y automática — tú solo registras el comportamiento abierto como siempre.
+
+Lo mismo vale para cualquier implementación abierta cuyos parámetros de tipo no se correspondan uno a uno, y en orden, con la interfaz de servicio: parámetros de tipo adicionales, parámetros reordenados o una clase que implementa `IPipelineBehavior<,>` más de una vez. Los parámetros adicionales se **infieren de las restricciones genéricas**:
+
+```csharp
+public interface ITransactionalCommand<TDbContext> : IRequest where TDbContext : DbContext { }
+
+public class TransactionBehavior<TRequest, TResponse, TDbContext> : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : ITransactionalCommand<TDbContext>
+    where TDbContext : DbContext
+{
+    public Task<TResponse> Handle(...) { ... }
+}
+```
+
+`TDbContext` no aparece ni en `TRequest` ni en `TResponse`, pero la restricción lo enlaza con la request, así que el comportamiento se cierra con el `TDbContext` correcto para cada request escaneada que implemente `ITransactionalCommand<...>`. Si un parámetro de tipo no es alcanzable desde la interfaz de servicio ni desde una restricción enlazada con ella, `AddMediatR(...)` lanza `InvalidOperationException`.
+
+Los stream behaviors (`IStreamPipelineBehavior<,>`) y los pre/post-procesadores abiertos reciben el mismo tratamiento.
+
+Como el cierre se hace a partir de los ensamblados escaneados, las requests que viven fuera de ellos no reciben el comportamiento. Si tu contenedor cierra genéricos abiertos emparejando el tipo de servicio (DryIoc, LightInject, Autofac), pon `cfg.OpenBehaviorClosingStrategy = OpenBehaviorClosingStrategy.CloseInContainer` para dejarle a él el cierre — ver [Inyección de Dependencias](11%20-%20Inyeccion_de_Dependencias.md).
 
 ---
 
