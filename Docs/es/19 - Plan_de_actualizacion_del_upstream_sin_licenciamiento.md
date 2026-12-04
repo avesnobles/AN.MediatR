@@ -171,7 +171,7 @@ La única diferencia pública deliberada es la ausencia de `Mediator.LicenseKey`
 
 | Punto | Estado |
 |---|---|
-| 1 y 2 | Hecho. `ci.yml` se ejecuta en push a `dev` y `main` y en pull requests, sobre `windows-latest` (único runner que compila `net462`), con los SDK 8, 9 y 10, `actions/checkout@v4` con historial completo, permisos `contents: read` y artefactos `.trx` y de paquetes. No publica en ningún feed. |
+| 1 y 2 | Hecho. `ci.yml` se ejecuta en push a `dev` y `main` y en pull requests, sobre `windows-latest` (único runner que compila `net462`), con los SDK 8, 9 y 10, checkout con historial completo para MinVer (`actions/checkout@v7`: las acciones `@v4` que proponía este plan ya se ejecutan sobre un Node.js retirado), permisos `contents: read` y artefactos `.trx` y de paquetes. No publica en ningún feed. |
 | 3 | Pendiente. No se ha añadido `test-report.yml`: falta decidir si se acepta `dorny/test-reporter`. Los `.trx` se suben como artefacto. |
 | 4 | Hecho en parte. `release.yml` ya no referencia MyGet, NuGet.org ni secretos heredados: con un tag `v*.*.*` compila, prueba, empaqueta, comprueba que la versión de los paquetes coincide con el tag y deja los paquetes como artefactos. **No publica.** Quedan por decidir el feed, el secreto, la firma de paquetes y el SBOM propios; hasta entonces la publicación sigue siendo manual con `Publish.ps1` / `devserver-publish.ps1`. |
 | 5 | Hecho. `devskim.yml` se conserva, ahora sobre `dev` y `main` y con runner y acciones vigentes. |
