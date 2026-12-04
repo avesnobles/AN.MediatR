@@ -245,7 +245,9 @@ If you register `IMediator` as a scoped service, you must **resolve it within a 
 
 ### 3. Open-generic behavior registration
 
-If your behavior has a nested-generic response type (e.g. `IPipelineBehavior<TRequest, Result<T>>`), most containers cannot auto-close it. AN.MediatR's native registrar handles this via `RegisterClosedBehaviorsFromAssemblies` — you just register the open behavior with `cfg.AddOpenBehavior(...)` and the closed variants are produced automatically. For third-party containers that bypass `AddMediatR(...)`, you may need to register each closed variant manually or use container-specific open-generic closing features.
+If your open behavior's type parameters don't map one-to-one onto `IPipelineBehavior<TRequest, TResponse>` — a nested-generic response type such as `IPipelineBehavior<TRequest, Result<T>>`, or extra type parameters bound through constraints — most containers cannot auto-close it. AN.MediatR's native registrar handles this via `RegisterClosedImplementations` — you just register the open behavior with `cfg.AddOpenBehavior(...)` and the closed variants are produced automatically for the scanned requests.
+
+Containers that close open generics by matching the service type (DryIoc, LightInject, Autofac) can do the closing themselves, also for requests outside the scanned assemblies: set `cfg.OpenBehaviorClosingStrategy = OpenBehaviorClosingStrategy.CloseInContainer`. Don't use that strategy with the Microsoft or Stashbox containers, which close positionally. For third-party containers that bypass `AddMediatR(...)`, you may need to register each closed variant manually or use container-specific open-generic closing features.
 
 ### 4. Caching of wrappers
 

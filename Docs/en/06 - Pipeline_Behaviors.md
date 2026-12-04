@@ -289,7 +289,26 @@ public class UnwrapResultBehavior<TRequest, T> : IPipelineBehavior<TRequest, Res
 
 then the response type contains a nested generic (`Result<T>`). `Microsoft.Extensions.DependencyInjection`'s positional-mapping of open generics can't close `Result<T>` from `(TRequest, TResponse)` alone.
 
-AN.MediatR detects this (`HasNestedGenericResponseType` in `ServiceRegistrar`) and **explicitly closes** the behavior for every matching request/response pair found in the scanned assemblies. This is a silent, automatic feature — you just register the open behavior as usual.
+AN.MediatR detects this (`RequiresExplicitClosing` in `ServiceRegistrar`) and **explicitly closes** the behavior for every matching request/response pair found in the scanned assemblies. This is a silent, automatic feature — you just register the open behavior as usual.
+
+The same applies to any open implementation whose type parameters don't map one-to-one, in order, onto the service interface: extra type parameters, reordered parameters, or a class that implements `IPipelineBehavior<,>` more than once. Extra type parameters are **inferred from generic constraints**:
+
+```csharp
+public interface ITransactionalCommand<TDbContext> : IRequest where TDbContext : DbContext { }
+
+public class TransactionBehavior<TRequest, TResponse, TDbContext> : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : ITransactionalCommand<TDbContext>
+    where TDbContext : DbContext
+{
+    public Task<TResponse> Handle(...) { ... }
+}
+```
+
+`TDbContext` appears in neither `TRequest` nor `TResponse`, but the constraint links it to the request, so the behavior is closed with the right `TDbContext` for each scanned request that implements `ITransactionalCommand<...>`. A type parameter that can't be reached from the service interface or from a constraint linked to it makes `AddMediatR(...)` throw `InvalidOperationException`.
+
+Stream behaviors (`IStreamPipelineBehavior<,>`) and open pre/post-processors get the same treatment.
+
+Because the closing is driven by the scanned assemblies, requests that live elsewhere don't get the behavior. If your container closes open generics by matching the service type (DryIoc, LightInject, Autofac), set `cfg.OpenBehaviorClosingStrategy = OpenBehaviorClosingStrategy.CloseInContainer` to leave the closing to it — see [Dependency Injection](11%20-%20Dependency_Injection.md).
 
 ---
 

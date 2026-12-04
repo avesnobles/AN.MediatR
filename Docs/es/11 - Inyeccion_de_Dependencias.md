@@ -118,6 +118,8 @@ cfg.AutoRegisterRequestProcessors = true;
 
 Habilita escaneo de implementaciones de `IRequestPreProcessor<>` / `IRequestPostProcessor<,>`. Desactivado por defecto.
 
+El escaneo solo recoge procesadores genéricos abiertos con tantos parámetros de tipo como la interfaz de servicio (uno para `IRequestPreProcessor<>`, dos para `IRequestPostProcessor<,>`). Un procesador abierto con parámetros de tipo adicionales, como `ContextPreProcessor<TRequest, TDbContext>`, queda fuera del escaneo: añádelo con `AddOpenRequestPreProcessor` / `AddOpenRequestPostProcessor`.
+
 ### Registro de comportamientos / procesadores (ver [Interfaces Principales](04%20-%20Interfaces_Principales.md))
 
 ```csharp
@@ -135,6 +137,22 @@ cfg.AddOpenRequestPreProcessor(typeof(ValidationPreProcessor<>));
 cfg.AddRequestPostProcessor<TImpl>();
 cfg.AddOpenRequestPostProcessor(typeof(AuditPostProcessor<,>));
 ```
+
+### Estrategia de cierre de comportamientos abiertos
+
+```csharp
+cfg.OpenBehaviorClosingStrategy = OpenBehaviorClosingStrategy.CloseForScannedRequests; // por defecto
+cfg.OpenBehaviorClosingStrategy = OpenBehaviorClosingStrategy.CloseInContainer;
+```
+
+Decide quién cierra los comportamientos y procesadores abiertos cuyos parámetros de tipo no se corresponden uno a uno, y en orden, con la interfaz de servicio (como `Behavior<TRequest, TItem> : IPipelineBehavior<TRequest, List<TItem>>`). Los genéricos abiertos que sí se corresponden uno a uno (`Behavior<TRequest, TResponse>`) se registran siempre como genéricos abiertos.
+
+| Valor | Comportamiento |
+|-------|----------------|
+| `CloseForScannedRequests` | AN.MediatR busca tipos de request en los ensamblados registrados y registra una implementación cerrada por cada request que encaje. Las requests de fuera de esos ensamblados, incluidos los tipos de request genéricos cerrados, no reciben el comportamiento. |
+| `CloseInContainer` | AN.MediatR registra solo el genérico abierto y el contenedor lo cierra al resolver cada request. Úsalo con contenedores que cierran genéricos abiertos emparejando el tipo de servicio (DryIoc, LightInject, Autofac) cuando las requests vienen de ensamblados que no se escanean. Los contenedores de Microsoft y Stashbox cierran los genéricos abiertos posicionalmente: omiten estos comportamientos o fallan con ellos, y rechazan al construir el proveedor un genérico abierto cuyo número de parámetros de tipo difiere del de la interfaz de servicio. |
+
+Las implementaciones con un parámetro de tipo que solo aparece en una restricción no las puede cerrar ningún contenedor, así que se cierran para las requests escaneadas con las dos estrategias.
 
 ### Límites de registro de genéricos
 
@@ -190,7 +208,7 @@ Para cada "interfaz handler abierta" (`IRequestHandler<,>`, `IRequestHandler<>`,
 - `MaxGenericTypeRegistrations`: "rechaza si el total de combinaciones excede N" (default 125.000).
 - `RegistrationTimeout`: límite wall-clock del proceso de registro (default 15 segundos).
 
-Ponlo a `0` para desactivar.
+Pon un límite a `0` (o un `RegistrationTimeout` negativo) para desactivarlo; cada límite se desactiva de forma independiente.
 
 ---
 
@@ -233,50 +251,63 @@ public static void AddRequiredServices(IServiceCollection services, MediatRServi
             typeof(RequestExceptionActionProcessorBehavior<,>), typeof(IRequestExceptionAction<,>));
     }
 
-    // 5) Behaviors pre/post-procesadores
+    // 5) Requests de los ensamblados escaneados; solo se calculan si algo necesita cierre explícito
+    var requests = new Lazy<IEnumerable<(Type, Type)>>(() =>
+        FindRequestTypes(serviceConfiguration.AssembliesToRegister, streamRequests: false));
+    var streamRequests = new Lazy<IEnumerable<(Type, Type)>>(() =>
+        FindRequestTypes(serviceConfiguration.AssembliesToRegister, streamRequests: true));
+    var strategy = serviceConfiguration.OpenBehaviorClosingStrategy;
+
+    // 6) Los procesadores abiertos añadidos durante el escaneo (AutoRegisterRequestProcessors) que el contenedor
+    //    no puede cerrar posicionalmente pasan por la misma estrategia que los añadidos explícitamente
+    var scanned  = serviceConfiguration.ScannedOpenProcessorRegistrations;
+    var autoPre  = TakeOpenRegistrationsRequiringExplicitClosing(services, scanned, typeof(IRequestPreProcessor<>), strategy);
+    var autoPost = TakeOpenRegistrationsRequiringExplicitClosing(services, scanned, typeof(IRequestPostProcessor<,>), strategy);
+    RegisterOpenGenericServices(services, autoPre,  typeof(IRequestPreProcessor<>),   requests, strategy);
+    RegisterOpenGenericServices(services, autoPost, typeof(IRequestPostProcessor<,>), requests, strategy);
+
+    // 7) Behaviors pre/post-procesadores
     if (serviceConfiguration.RequestPreProcessorsToRegister.Any())
     {
         services.TryAddEnumerable(new ServiceDescriptor(typeof(IPipelineBehavior<,>),
             typeof(RequestPreProcessorBehavior<,>), ServiceLifetime.Transient));
-        services.TryAddEnumerable(serviceConfiguration.RequestPreProcessorsToRegister);
+        RegisterOpenGenericServices(services, serviceConfiguration.RequestPreProcessorsToRegister,
+            typeof(IRequestPreProcessor<>), requests, strategy);
     }
     if (serviceConfiguration.RequestPostProcessorsToRegister.Any())
     {
         services.TryAddEnumerable(new ServiceDescriptor(typeof(IPipelineBehavior<,>),
             typeof(RequestPostProcessorBehavior<,>), ServiceLifetime.Transient));
-        services.TryAddEnumerable(serviceConfiguration.RequestPostProcessorsToRegister);
+        RegisterOpenGenericServices(services, serviceConfiguration.RequestPostProcessorsToRegister,
+            typeof(IRequestPostProcessor<,>), requests, strategy);
     }
 
-    // 6) Pipeline behaviors explícitos
-    foreach (var serviceDescriptor in serviceConfiguration.BehaviorsToRegister)
-    {
-        services.TryAddEnumerable(serviceDescriptor);
-
-        // Para behaviors abiertos cuyo TResponse es un genérico anidado (p. ej. List<T>, Result<T>),
-        // el contenedor DI no puede cerrarlos con el mapping posicional estándar.
-        // Registra versiones explícitamente cerradas escaneando los ensamblados.
-        if (serviceDescriptor.ImplementationType != null
-            && serviceDescriptor.ServiceType == typeof(IPipelineBehavior<,>)
-            && serviceDescriptor.ImplementationType.IsOpenGeneric()
-            && HasNestedGenericResponseType(serviceDescriptor.ImplementationType))
-        {
-            RegisterClosedBehaviorsFromAssemblies(
-                serviceDescriptor.ImplementationType, services,
-                serviceConfiguration.AssembliesToRegister, serviceDescriptor.Lifetime);
-        }
-    }
-
-    // 7) Stream behaviors explícitos
-    foreach (var sd in serviceConfiguration.StreamBehaviorsToRegister)
-        services.TryAddEnumerable(sd);
+    // 8) Pipeline behaviors y stream behaviors explícitos
+    RegisterOpenGenericServices(services, serviceConfiguration.BehaviorsToRegister,
+        typeof(IPipelineBehavior<,>), requests, strategy);
+    RegisterOpenGenericServices(services, serviceConfiguration.StreamBehaviorsToRegister,
+        typeof(IStreamPipelineBehavior<,>), streamRequests, strategy);
 }
 ```
 
-### Tipos de respuesta genéricos anidados
+`RegisterOpenGenericServices` añade cada descriptor con `TryAddEnumerable`, salvo las implementaciones abiertas que necesitan cierre explícito: para esas registra una implementación cerrada por cada request que encaje, en lugar del genérico abierto.
 
-Si tu behavior abierto tiene un `TResponse` que es a su vez genérico (p. ej. `IPipelineBehavior<TRequest, List<T>>` o `IPipelineBehavior<TRequest, Result<T>>`), `Microsoft.Extensions.DependencyInjection` no puede cerrarlo mediante el mapping posicional habitual. `ServiceRegistrar.RegisterClosedBehaviorsFromAssemblies` detecta el caso vía `HasNestedGenericResponseType`, recorre cada `IRequest<T>` de los ensamblados escaneados, empareja el patrón anidado (con el helper interno `TryMatchType`) y registra un `IPipelineBehavior<RequestConcreto, RespuestaConcreta>` explícitamente cerrado por cada match.
+### Implementaciones abiertas que necesitan cierre explícito
 
-No tienes que hacer nada especial — simplemente registra el behavior abierto con `cfg.AddOpenBehavior(typeof(MyBehavior<,>))` y AN.MediatR se encarga del cierre.
+`Microsoft.Extensions.DependencyInjection` cierra los genéricos abiertos posicionalmente, lo que solo funciona cuando los parámetros de tipo de la implementación se corresponden uno a uno, y en orden, con la interfaz de servicio (`Behavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>`). Cualquier otro caso necesita cierre explícito (`ServiceRegistrar.RequiresExplicitClosing`):
+
+- un genérico anidado en los argumentos del servicio, p. ej. `IPipelineBehavior<TRequest, List<T>>` o `IPipelineBehavior<TRequest, Result<T>>`;
+- parámetros de tipo adicionales, p. ej. `TransactionBehavior<TRequest, TResponse, TDbContext>`;
+- parámetros de tipo reordenados;
+- implementar la interfaz de servicio más de una vez.
+
+Para esos casos, `RegisterClosedImplementations` recorre cada `IRequest`, `IRequest<T>` (o `IStreamRequest<T>` en los stream behaviors) de los ensamblados escaneados, empareja estructuralmente los argumentos del servicio (`TryMatchType`), infiere el resto de parámetros de tipo a partir de las restricciones genéricas (`ExpandBindingsFromConstraints`) y registra una implementación explícitamente cerrada por cada match. Las combinaciones que no cumplen todas las restricciones se descartan. Si un parámetro de tipo no se puede inferir de ningún modo, `ValidateTypeParametersCanBeInferred` lanza `InvalidOperationException` durante `AddMediatR(...)`.
+
+Esto cubre los pipeline behaviors, stream behaviors y pre/post-procesadores añadidos mediante la configuración (`AddOpenBehavior`, `AddOpenStreamBehavior`, `AddOpenRequestPreProcessor`, `AddOpenRequestPostProcessor`) y los procesadores abiertos encontrados por `AutoRegisterRequestProcessors`. Recuerda que el escaneo solo encuentra procesadores con tantos parámetros de tipo como la interfaz de servicio, así que de los escaneados solo se cierran así los que tienen un genérico anidado o parámetros reordenados.
+
+Los registros que añadas tú al `IServiceCollection` se dejan como están, tengan clave (keyed) o no: AN.MediatR solo sustituye los registros abiertos que ha creado él.
+
+No tienes que hacer nada especial — simplemente registra el behavior abierto con `cfg.AddOpenBehavior(typeof(MyBehavior<,>))` y AN.MediatR se encarga del cierre. Para dejarle el cierre al contenedor, ver [Estrategia de cierre de comportamientos abiertos](#estrategia-de-cierre-de-comportamientos-abiertos).
 
 ### F# y otros ensamblados problemáticos
 

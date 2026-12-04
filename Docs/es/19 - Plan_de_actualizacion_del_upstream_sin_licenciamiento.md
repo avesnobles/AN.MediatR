@@ -214,3 +214,44 @@ El guardia de ausencia de licenciamiento debe implementarse como prueba automati
 6. **Sesión F:** actualizar README/documentación de usuario y resolver explícitamente la política legal de publicación.
 
 Cada sesión debe limitarse al bloque indicado, ejecutar sus criterios de salida y registrar en este documento cualquier desviación aceptada respecto a `916ef1b`.
+
+## 10. Actualización de diciembre de 2026
+
+| Elemento | Valor |
+|---|---|
+| Referencia anterior | `916ef1b` (2 de julio de 2026) |
+| Nueva referencia | `1fad4c7` — *Merge pull request #1198 from LuckyPennySoftware/net11* (12 de noviembre de 2026) |
+| Rama espejo | `mediatr-original/main` |
+| Commits del intervalo | 35 (24 sin contar merges) |
+
+Antes de esta actualización, el código de producción del fork coincidía con `916ef1b` salvo la retirada de licenciamiento, comprobado archivo a archivo con la comparación normalizada de rutas y namespaces.
+
+### Incorporado
+
+| Cambio upstream | Destino en el fork |
+|---|---|
+| Inferencia de parámetros de tipo de comportamientos abiertos a partir de restricciones genéricas, extendida a stream behaviors y pre/post-procesadores (#1184, #1186) | `src/AN.MediatR/Registration/ServiceRegistrar.cs` |
+| `OpenBehaviorClosingStrategy` (#1184) | `src/AN.MediatR/MicrosoftExtensionsDI/OpenBehaviorClosingStrategy.cs` y propiedad homónima en `MediatRServiceConfiguration` |
+| `0` desactiva `MaxGenericTypeRegistrations` y `RegistrationTimeout` (#1197) | `ServiceRegistrar.cs` |
+| Frameworks destino `netstandard2.0;net10.0;net11.0` (+ `net462` en Windows), retirando `net8.0` y `net9.0` (#1198) | `src/AN.MediatR/AN.MediatR.csproj`; los tests se ejecutan en `net10.0` y `net11.0` |
+| `Microsoft.SourceLink.GitHub` 10.0.402 (#1182) | los tres proyectos de `src`. Era necesario: la 8.0.0 arrastra `Microsoft.Build.Tasks.Git` 8.0.0, con un aviso de vulnerabilidad (NU1902) que rompe el build por `TreatWarningsAsErrors` |
+| Tests de #1184, #1186 y #1197 | `OpenGenericConstraintInferenceTests.cs`, y añadidos en `MicrosoftExtensionsDI/PipelineTests.cs` y `GenericRequestHandlerTests.cs`, sin `AddFakeLogging()` |
+
+### Excluido deliberadamente
+
+- Todo el licenciamiento del intervalo: periodo de gracia de renovación (#1183), aislamiento de `CryptoProviderFactory` (#1190), mensajes de claves mal formadas (#1187), `LicenseKeyFactory` (#1192), el arreglo de `BuildDateUtc` en Windows (#1182) y sus tests.
+- `MinVerMinimumMajorMinor` 15.0: el fork tiene su propia numeración de versiones.
+- La migración de la documentación a Read the Docs (#1195) y los cambios de `release.yml` (trusted publishing, ramas `release/**`).
+
+### Desviaciones respecto al upstream
+
+- **Cierre explícito limitado a los procesadores creados por el escaneo.** En el upstream, `ServiceRegistrar.TakeOpenRegistrationsRequiringExplicitClosing` recorre todo el `IServiceCollection`, así que también retira un `IRequestPreProcessor<>` / `IRequestPostProcessor<,>` abierto que haya registrado quien llama y lo sustituye por registros cerrados solo para las requests escaneadas, incluso con `AutoRegisterRequestProcessors = false`. En el fork, `AddMediatRClasses` anota en `MediatRServiceConfiguration.ScannedOpenProcessorRegistrations` (interno) los registros que añade el escaneo y solo esos pasan por la estrategia de cierre. Cubierto por `Should_leave_caller_registered_open_processor_as_it_is`. Al portar futuros cambios de ese método hay que conservar esta diferencia.
+
+Se mantiene, igual que en el upstream, que el escaneo de `AutoRegisterRequestProcessors` solo recoge procesadores abiertos con tantos parámetros de tipo como la interfaz de servicio; los que tienen parámetros adicionales hay que añadirlos con `AddOpenRequestPreProcessor` / `AddOpenRequestPostProcessor`. Cubierto por `Should_not_auto_register_open_processors_with_extra_type_parameters`.
+
+### Pendiente o aplazado
+
+- **Central Package Management** (#1188) y **xUnit v3** (#1189): cambios de infraestructura de tests sin efecto en el paquete. No adoptados.
+- **Tests multi-contenedor de `OpenBehaviorClosingStrategy`**: el upstream los tiene en `test/MediatR.DependencyInjectionTests`, proyecto que el fork aún no ha creado (fase 1). Se ha portado a `test/AN.MediatR.Tests/MicrosoftExtensionsDI/OpenBehaviorClosingStrategyTests.cs` la parte ejecutable con los contenedores de Microsoft y Lamar. Los casos de `CloseInContainer` con DryIoc y LightInject quedan sin cobertura hasta que exista ese proyecto.
+- Las fases 1, 2 (renombrado a `MediatRServiceCollectionExtensions`), 3 y 5 de este plan siguen sin ejecutar.
+- La **decisión legal** de la sección 3 sigue pendiente y esta actualización la hace más relevante: incorpora unas 350 líneas de algoritmo nuevo en `ServiceRegistrar` y unas 900 de tests escritas después del cambio de licencia del upstream.
