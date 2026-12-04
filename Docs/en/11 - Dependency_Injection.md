@@ -281,8 +281,9 @@ public static void AddRequiredServices(IServiceCollection services, MediatRServi
 
     // 6) Open processors added during scanning (AutoRegisterRequestProcessors) that the container
     //    can't close positionally go through the same closing strategy as explicitly added ones
-    var autoPre  = TakeOpenRegistrationsRequiringExplicitClosing(services, typeof(IRequestPreProcessor<>), strategy);
-    var autoPost = TakeOpenRegistrationsRequiringExplicitClosing(services, typeof(IRequestPostProcessor<,>), strategy);
+    var scanned  = serviceConfiguration.ScannedOpenProcessorRegistrations;
+    var autoPre  = TakeOpenRegistrationsRequiringExplicitClosing(services, scanned, typeof(IRequestPreProcessor<>), strategy);
+    var autoPost = TakeOpenRegistrationsRequiringExplicitClosing(services, scanned, typeof(IRequestPostProcessor<,>), strategy);
     RegisterOpenGenericServices(services, autoPre,  typeof(IRequestPreProcessor<>),   requests, strategy);
     RegisterOpenGenericServices(services, autoPost, typeof(IRequestPostProcessor<,>), requests, strategy);
 

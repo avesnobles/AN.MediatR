@@ -260,8 +260,9 @@ public static void AddRequiredServices(IServiceCollection services, MediatRServi
 
     // 6) Los procesadores abiertos añadidos durante el escaneo (AutoRegisterRequestProcessors) que el contenedor
     //    no puede cerrar posicionalmente pasan por la misma estrategia que los añadidos explícitamente
-    var autoPre  = TakeOpenRegistrationsRequiringExplicitClosing(services, typeof(IRequestPreProcessor<>), strategy);
-    var autoPost = TakeOpenRegistrationsRequiringExplicitClosing(services, typeof(IRequestPostProcessor<,>), strategy);
+    var scanned  = serviceConfiguration.ScannedOpenProcessorRegistrations;
+    var autoPre  = TakeOpenRegistrationsRequiringExplicitClosing(services, scanned, typeof(IRequestPreProcessor<>), strategy);
+    var autoPost = TakeOpenRegistrationsRequiringExplicitClosing(services, scanned, typeof(IRequestPostProcessor<,>), strategy);
     RegisterOpenGenericServices(services, autoPre,  typeof(IRequestPreProcessor<>),   requests, strategy);
     RegisterOpenGenericServices(services, autoPost, typeof(IRequestPostProcessor<,>), requests, strategy);
 
