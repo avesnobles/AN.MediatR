@@ -167,6 +167,17 @@ La única diferencia pública deliberada es la ausencia de `Mediator.LicenseKey`
 
 **Criterio de salida:** CI construye, prueba, adjunta artefactos y no necesita secretos o URLs de Lucky Penny.
 
+**Estado (diciembre de 2026): hecha, salvo la publicación automática y el informe de pruebas.**
+
+| Punto | Estado |
+|---|---|
+| 1 y 2 | Hecho. `ci.yml` se ejecuta en push a `dev` y `main` y en pull requests, sobre `windows-latest` (único runner que compila `net462`), con los SDK 8, 9 y 10, checkout con historial completo para MinVer (`actions/checkout@v7`: las acciones `@v4` que proponía este plan ya se ejecutan sobre un Node.js retirado), permisos `contents: read` y artefactos `.trx` y de paquetes. No publica en ningún feed. |
+| 3 | Pendiente. No se ha añadido `test-report.yml`: falta decidir si se acepta `dorny/test-reporter`. Los `.trx` se suben como artefacto. |
+| 4 | Hecho en parte. `release.yml` ya no referencia MyGet, NuGet.org ni secretos heredados: con un tag `v*.*.*` compila, prueba, empaqueta, comprueba que la versión de los paquetes coincide con el tag y deja los paquetes como artefactos. **No publica.** Quedan por decidir el feed, el secreto, la firma de paquetes y el SBOM propios; hasta entonces la publicación sigue siendo manual con `Publish.ps1` / `devserver-publish.ps1`. |
+| 5 | Hecho. `devskim.yml` se conserva, ahora sobre `dev` y `main` y con runner y acciones vigentes. |
+
+Desviación: se ha retirado `triage-issues.yml` (cierre automático de issues y PR inactivos con `actions/stale`). El fork tiene los issues desactivados, así que su único efecto habría sido cerrar pull requests internos tras 42 días sin actividad.
+
 ### Fase 6 — README y documentación de usuario
 
 1. Actualizar el README después de que la API, paquetes y versión final estén fijados.
