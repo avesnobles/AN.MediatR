@@ -1,4 +1,4 @@
-﻿# Workflow de publicación de paquetes NuGet
+# Workflow de publicación de paquetes NuGet
 
 ## Propósito
 
@@ -26,8 +26,8 @@ El repositorio contiene scripts y workflows heredados que son una buena base, pe
 |---|---|---|
 | `Build.ps1` | Correctamente empaqueta los tres proyectos, pero elimina `artifacts/` al iniciar. | Ejecutarlo sólo en un árbol donde se puedan regenerar los artefactos. |
 | `Push.ps1` | Publica todos los `*.nupkg` en el orden que devuelva el sistema, no sube `*.snupkg` y no usa `--skip-duplicate`. | Publicar contratos antes que el paquete principal; añadir manejo explícito de símbolos y de duplicados o publicar los ficheros de forma manual y ordenada. |
-| CI actual | Se activa sobre `master`, instala sólo SDK 6/8 y publica en un feed MyGet heredado. | Usar la rama principal real (`main`, salvo decisión distinta), SDKs 8/9/10 y ningún feed o secreto ajeno al fork. |
-| Release actual | Se dispara con cualquier tag que tenga dos puntos, mientras MinVer exige prefijo `v`. | Disparar sólo con tags `v*.*.*` o validar estrictamente el formato antes de publicar. |
+| CI (`ci.yml`) | Resuelto: se ejecuta en `dev`, `main` y pull requests, sobre `windows-latest`, con los SDK 10/11, y no publica en ningún feed. | Mantener la lista de SDK alineada con los `TargetFrameworks`. |
+| Release (`release.yml`) | Se dispara sólo con tags `v*.*.*`; compila, prueba, empaqueta, comprueba que la versión de los paquetes coincide con el tag y deja los paquetes como artefactos. No publica. | Decidir el feed y el secreto propios antes de añadir la publicación automática. Hasta entonces se publica a mano con `Publish.ps1`. |
 | `AN.MediatR.snk` | Firma los ensamblados, no el paquete NuGet. | Decidir por separado si se requiere firma de paquetes y configurar un certificado/servicio propio. |
 | Metadatos legales | Los `.csproj` declaran Apache-2.0, mientras la actualización desde upstream posterior tiene una decisión de procedencia pendiente. | No publicar hasta cerrar la revisión legal indicada en `19 - Plan_de_actualizacion_del_upstream_sin_licenciamiento.md`. |
 
@@ -269,7 +269,7 @@ Separar CI y publicación evita que una pull request publique accidentalmente un
 | Push a `main` | `contents: read` | Igual que PR; opcionalmente publicar prereleases en un feed propio de desarrollo. | Publicar versiones estables en NuGet.org. |
 | Tag `v*.*.*` | `contents: read` y permisos limitados del entorno de release | Recompilar desde el tag, validar, generar SBOM, publicar y crear release. | Usar feeds, secretos o identidades del upstream. |
 
-El runner de release recomendado es Windows con los SDKs 8/9/10 instalados, porque asegura también la compilación condicional de `net462`. El checkout debe tener `fetch-depth: 0` para que MinVer vea los tags.
+El runner de release recomendado es Windows con los SDKs 10/11 instalados, porque asegura también la compilación condicional de `net462`. El checkout debe tener `fetch-depth: 0` para que MinVer vea los tags.
 
 El workflow debería comprobar la versión con una condición equivalente a:
 
@@ -278,6 +278,18 @@ tag = v2026.0.1  →  PackageVersion = 2026.0.1
 ```
 
 Si no coincide, la ejecución debe terminar antes del paso de `nuget push`.
+
+### Estado de la implementación (diciembre de 2026)
+
+| Parte del diseño | Estado |
+|---|---|
+| CI en pull requests y en push a `dev` y `main` | Hecho en `ci.yml`: `windows-latest`, SDK 10/11, `contents: read`, artefactos `.trx` y paquetes, sin publicación. |
+| Release por tag `v*.*.*`: build, tests, pack y comprobación de versión | Hecho en `release.yml`. Los paquetes quedan como artefactos de la ejecución. |
+| Publicación desde el workflow (`nuget push`) | Pendiente. No hay feed ni secreto propios decididos; el workflow no contiene ningún paso de publicación. |
+| SBOM, firma de paquetes, release de GitHub con adjuntos | Pendiente de decisión. |
+| Entorno protegido con aprobación manual | Pendiente: sólo tiene sentido cuando exista el paso de publicación. |
+
+Mientras la publicación automática no exista, la release real se hace con `Publish.ps1` / `devserver-publish.ps1` (sección 5). Los artefactos de `release.yml` sirven para contrastar lo generado en local con lo generado desde el tag en un runner limpio.
 
 ## 5. Responsabilidades de los scripts actuales
 

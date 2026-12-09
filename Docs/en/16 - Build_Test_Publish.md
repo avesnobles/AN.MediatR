@@ -1,4 +1,4 @@
-﻿# Build, Test & Publish
+# Build, Test & Publish
 
 This chapter documents the build pipeline, test projects, and NuGet publishing flow for AN.MediatR.
 
@@ -90,7 +90,7 @@ To cut a release:
 1. Commit on your release branch.
 2. `git tag v12.5.0`.
 3. `git push origin <branch> --tags`.
-4. CI builds the tag → publishes the matching `.nupkg`.
+4. The `Release` workflow builds, tests and packs the tag and keeps the packages as workflow artifacts. It does not publish them: publishing is a manual step (see [CI/CD](#cicd)).
 
 > AN.MediatR starts numbering its own releases from the v12.5 fork point. The next version number chosen by the AN team will depend on the fork's semantic-versioning policy going forward.
 
@@ -153,7 +153,20 @@ This produces a public/private signed assembly. In v12.5 there is **no `Internal
 
 ## CI/CD
 
-The repository is CI-friendly: `Build.ps1` runs the full pipeline locally or in CI, and `Push.ps1` publishes the artifacts.
+The GitHub Actions workflows live in `.github/workflows/`:
+
+| Workflow | Runs on | What it does |
+|----------|---------|--------------|
+| `ci.yml` | Push to `dev` or `main`, every pull request, manual run | Runs `Build.ps1` (build, test, pack) and uploads the `.trx` test results and the packages as workflow artifacts. It never publishes packages. |
+| `release.yml` | Tags `vMAJOR.MINOR.PATCH`, with an optional pre-release suffix | Runs the same build on the tagged commit, checks that every package carries the version of the tag and has its `.snupkg`, and uploads the packages as workflow artifacts. It does not push to any feed. |
+| `devskim.yml` | Push and pull requests to `dev` or `main`, weekly | Runs the DevSkim security linter and sends the results to the repository's code scanning alerts. |
+
+- **Runner:** `ci.yml` and `release.yml` run on `windows-latest`. It is the only runner that compiles the `net462` target, which is added only when `IsWindows` is true, so it is the only one that builds the same package that is released.
+- **SDKs:** both workflows install the .NET 10 and 11 SDKs. Keep that list in step with the `TargetFrameworks` of `AN.MediatR.csproj` and `AN.MediatR.Tests.csproj`.
+- **Permissions and secrets:** both workflows run with `contents: read` and use no secrets.
+- **Publishing:** it is done by hand with `Publish.ps1` / `devserver-publish.ps1`, as described in [20 - Workflow de publicación NuGet](../es/20%20-%20Workflow_de_publicacion_NuGet.md) (Spanish). Automatic publishing from `release.yml` is pending a decision on the feed and its secret.
+
+`Build.ps1` runs the same pipeline locally. No workflow calls `Push.ps1`; it remains available for a manual push.
 
 Environment variables used by `Push.ps1`:
 
