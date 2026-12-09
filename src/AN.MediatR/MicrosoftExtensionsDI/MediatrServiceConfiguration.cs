@@ -43,7 +43,19 @@ public class MediatRServiceConfiguration
     public RequestExceptionActionProcessorStrategy RequestExceptionActionProcessorStrategy { get; set; }
         = RequestExceptionActionProcessorStrategy.ApplyForUnhandledExceptions;
 
+    /// <summary>
+    /// Who closes open behaviors and processors whose type parameters don't map one-to-one onto the service interface.
+    /// Default value is <see cref="DependencyInjection.OpenBehaviorClosingStrategy.CloseForScannedRequests"/>
+    /// </summary>
+    public OpenBehaviorClosingStrategy OpenBehaviorClosingStrategy { get; set; }
+        = OpenBehaviorClosingStrategy.CloseForScannedRequests;
+
     internal List<Assembly> AssembliesToRegister { get; } = new();
+
+    /// <summary>
+    /// Open request pre/post processor registrations added by the last assembly scan (<see cref="AutoRegisterRequestProcessors"/>)
+    /// </summary>
+    internal List<ServiceDescriptor> ScannedOpenProcessorRegistrations { get; } = new();
 
     /// <summary>
     /// List of behaviors to register in specific order

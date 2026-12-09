@@ -86,8 +86,10 @@ Soporta tres tipos de mensajes:
 **Cambios respecto a la v12.5 original** (cherry-pick desde el upstream v13+, excluyendo licenciamiento):
 - **Deduplicación** de handlers de notificaciones en el dispatch — arregla el issue #1118 donde contenedores DI con resolución contravariante de handlers (p. ej. DryIoc) invocaban el mismo handler dos veces para notificaciones derivadas.
 - Soporte de **pipeline behaviors con tipo de respuesta genérico anidado** — `AddOpenBehavior(typeof(MyBehavior<,>))` ahora funciona cuando `TResponse` es a su vez genérico (p. ej. `List<T>`, `Result<T>`).
+- **Inferencia de tipos desde restricciones genéricas en comportamientos abiertos** — los behaviors, stream behaviors y pre/post-procesadores abiertos cuyos parámetros de tipo no se corresponden uno a uno con la interfaz de servicio (p. ej. `TxBehavior<TRequest, TResponse, TDbContext> where TRequest : ITxCommand<TDbContext>`) se cierran para cada request escaneada que encaje. `cfg.OpenBehaviorClosingStrategy` elige si los cierra AN.MediatR o el contenedor.
+- **Límites de registro de genéricos** — poner `MaxGenericTypeRegistrations` o `RegistrationTimeout` a `0` ahora los desactiva de verdad.
 - **Resiliencia del escaneo ante ensamblados F#** — `ServiceRegistrar` captura `ReflectionTypeLoadException` y cae a los tipos cargables, así que los ensamblados F# (y otros problemáticos para la reflexión) ya no rompen `AddMediatR(...)`.
-- **Frameworks destino** actualizados de `netstandard2.0;net6.0` a `netstandard2.0;net8.0;net9.0;net10.0` más `net462` en Windows.
+- **Frameworks destino** actualizados de `netstandard2.0;net6.0` a `netstandard2.0;net10.0;net11.0` más `net462` en Windows.
 - `Microsoft.Extensions.DependencyInjection.Abstractions` y `Microsoft.Bcl.AsyncInterfaces` actualizados a **v10.0.0**.
 - `LangVersion` actualizado a **C# 13**.
 

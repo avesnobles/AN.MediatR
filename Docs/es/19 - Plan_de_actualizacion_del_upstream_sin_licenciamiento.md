@@ -82,7 +82,7 @@ Las únicas diferencias de código de producción observadas frente al upstream 
 
 | Archivo upstream | Tratamiento en `AN.MediatR` |
 |---|---|
-| `.github/workflows/ci.yml` | Adoptar la estructura actual: .NET 8/9/10, `actions/checkout@v4`, artefactos `.trx`, permisos mínimos y rama principal real del fork. Sustituir nombres de paquete, feeds y secretos. |
+| `.github/workflows/ci.yml` | Adoptar la estructura actual: los SDK que pidan los `TargetFrameworks` de los proyectos (hoy .NET 10 y 11), las versiones mayores vigentes de las acciones (hoy `actions/checkout@v7`), artefactos `.trx`, permisos mínimos y las ramas reales del fork (`dev` y `main`). Sustituir nombres de paquete, feeds y secretos. |
 | `.github/workflows/test-report.yml` | Añadirlo si el repositorio usa GitHub Actions: permite publicar resultados de PRs, incluidos forks, con el token adecuado en un flujo separado. |
 | `.github/workflows/release.yml` | Portar sólo build, test, empaquetado, SBOM y adjuntos que sean útiles. No copiar OIDC de Azure, Key Vault, certificado, feeds Feedz.io/MyGet ni secretos de Lucky Penny. Configurarlos sólo con credenciales y URLs propias. |
 | `Build.ps1`, `BuildContracts.ps1`, `Push.ps1` | Actualizar rutas para ambos proyectos `AN.*`; conservar el empaquetado de ambos paquetes del fork. Mantener `--skip-duplicate` si la política de publicación lo requiere. |
@@ -159,13 +159,24 @@ La única diferencia pública deliberada es la ausencia de `Mediator.LicenseKey`
 
 ### Fase 5 — CI/CD y supply chain
 
-1. Actualizar CI a SDKs 8, 9 y 10, acciones v4, checkout completo para MinVer y generación de artefactos `.trx`.
+1. Actualizar CI a los SDK que pidan los `TargetFrameworks` de los proyectos (hoy 10 y 11; eran 8, 9 y 10 cuando se escribió este plan), a las versiones mayores vigentes de las acciones, con checkout completo para MinVer y generación de artefactos `.trx`.
 2. Configurar CI para la rama principal real del fork (`main` en el remoto actual, salvo cambio explícito) y permisos de sólo lectura.
 3. Añadir el flujo de informe de pruebas separado, si se acepta el uso de `dorny/test-reporter`; validar específicamente una PR procedente de un fork.
 4. Adaptar release a la identidad de `AN.MediatR`: repositorio, autor, namespace SBOM, feed, firma y secretos propios. Las secciones de OIDC/Key Vault sólo se habilitan con infraestructura propia.
 5. Conservar `devskim.yml` u otras medidas adicionales ya presentes, a menos que haya una razón documentada para retirarlas.
 
 **Criterio de salida:** CI construye, prueba, adjunta artefactos y no necesita secretos o URLs de Lucky Penny.
+
+**Estado (diciembre de 2026): hecha, salvo la publicación automática y el informe de pruebas.**
+
+| Punto | Estado |
+|---|---|
+| 1 y 2 | Hecho. `ci.yml` se ejecuta en push a `dev` y `main` y en pull requests, sobre `windows-latest` (único runner que compila `net462`), con los SDK 10 y 11 (los que piden los frameworks destino tras la actualización de la sección 10), checkout con historial completo para MinVer (`actions/checkout@v7`: las acciones `@v4` que proponía este plan ya se ejecutan sobre un Node.js retirado), permisos `contents: read` y artefactos `.trx` y de paquetes. No publica en ningún feed. |
+| 3 | Pendiente. No se ha añadido `test-report.yml`: falta decidir si se acepta `dorny/test-reporter`. Los `.trx` se suben como artefacto. |
+| 4 | Hecho en parte. `release.yml` ya no referencia MyGet, NuGet.org ni secretos heredados: con un tag `v*.*.*` compila, prueba, empaqueta, comprueba que la versión de los paquetes coincide con el tag y deja los paquetes como artefactos. **No publica.** Quedan por decidir el feed, el secreto, la firma de paquetes y el SBOM propios; hasta entonces la publicación sigue siendo manual con `Publish.ps1` / `devserver-publish.ps1`. |
+| 5 | Hecho. `devskim.yml` se conserva, ahora sobre `dev` y `main` y con runner y acciones vigentes. |
+
+Desviación: se ha retirado `triage-issues.yml` (cierre automático de issues y PR inactivos con `actions/stale`). El fork tiene los issues desactivados, así que su único efecto habría sido cerrar pull requests internos tras 42 días sin actividad.
 
 ### Fase 6 — README y documentación de usuario
 
@@ -214,3 +225,44 @@ El guardia de ausencia de licenciamiento debe implementarse como prueba automati
 6. **Sesión F:** actualizar README/documentación de usuario y resolver explícitamente la política legal de publicación.
 
 Cada sesión debe limitarse al bloque indicado, ejecutar sus criterios de salida y registrar en este documento cualquier desviación aceptada respecto a `916ef1b`.
+
+## 10. Actualización de diciembre de 2026
+
+| Elemento | Valor |
+|---|---|
+| Referencia anterior | `916ef1b` (2 de julio de 2026) |
+| Nueva referencia | `1fad4c7` — *Merge pull request #1198 from LuckyPennySoftware/net11* (12 de noviembre de 2026) |
+| Rama espejo | `mediatr-original/main` |
+| Commits del intervalo | 35 (24 sin contar merges) |
+
+Antes de esta actualización, el código de producción del fork coincidía con `916ef1b` salvo la retirada de licenciamiento, comprobado archivo a archivo con la comparación normalizada de rutas y namespaces.
+
+### Incorporado
+
+| Cambio upstream | Destino en el fork |
+|---|---|
+| Inferencia de parámetros de tipo de comportamientos abiertos a partir de restricciones genéricas, extendida a stream behaviors y pre/post-procesadores (#1184, #1186) | `src/AN.MediatR/Registration/ServiceRegistrar.cs` |
+| `OpenBehaviorClosingStrategy` (#1184) | `src/AN.MediatR/MicrosoftExtensionsDI/OpenBehaviorClosingStrategy.cs` y propiedad homónima en `MediatRServiceConfiguration` |
+| `0` desactiva `MaxGenericTypeRegistrations` y `RegistrationTimeout` (#1197) | `ServiceRegistrar.cs` |
+| Frameworks destino `netstandard2.0;net10.0;net11.0` (+ `net462` en Windows), retirando `net8.0` y `net9.0` (#1198) | `src/AN.MediatR/AN.MediatR.csproj`; los tests se ejecutan en `net10.0` y `net11.0` |
+| `Microsoft.SourceLink.GitHub` 10.0.402 (#1182) | los tres proyectos de `src`. Era necesario: la 8.0.0 arrastra `Microsoft.Build.Tasks.Git` 8.0.0, con un aviso de vulnerabilidad (NU1902) que rompe el build por `TreatWarningsAsErrors` |
+| Tests de #1184, #1186 y #1197 | `OpenGenericConstraintInferenceTests.cs`, y añadidos en `MicrosoftExtensionsDI/PipelineTests.cs` y `GenericRequestHandlerTests.cs`, sin `AddFakeLogging()` |
+
+### Excluido deliberadamente
+
+- Todo el licenciamiento del intervalo: periodo de gracia de renovación (#1183), aislamiento de `CryptoProviderFactory` (#1190), mensajes de claves mal formadas (#1187), `LicenseKeyFactory` (#1192), el arreglo de `BuildDateUtc` en Windows (#1182) y sus tests.
+- `MinVerMinimumMajorMinor` 15.0: el fork tiene su propia numeración de versiones.
+- La migración de la documentación a Read the Docs (#1195) y los cambios de `release.yml` (trusted publishing, ramas `release/**`).
+
+### Desviaciones respecto al upstream
+
+- **Cierre explícito limitado a los procesadores creados por el escaneo.** En el upstream, `ServiceRegistrar.TakeOpenRegistrationsRequiringExplicitClosing` recorre todo el `IServiceCollection`, así que también retira un `IRequestPreProcessor<>` / `IRequestPostProcessor<,>` abierto que haya registrado quien llama y lo sustituye por registros cerrados solo para las requests escaneadas, incluso con `AutoRegisterRequestProcessors = false`. En el fork, `AddMediatRClasses` anota en `MediatRServiceConfiguration.ScannedOpenProcessorRegistrations` (interno) los registros que añade el escaneo y solo esos pasan por la estrategia de cierre. Cubierto por `Should_leave_caller_registered_open_processor_as_it_is`. Al portar futuros cambios de ese método hay que conservar esta diferencia.
+
+Se mantiene, igual que en el upstream, que el escaneo de `AutoRegisterRequestProcessors` solo recoge procesadores abiertos con tantos parámetros de tipo como la interfaz de servicio; los que tienen parámetros adicionales hay que añadirlos con `AddOpenRequestPreProcessor` / `AddOpenRequestPostProcessor`. Cubierto por `Should_not_auto_register_open_processors_with_extra_type_parameters`.
+
+### Pendiente o aplazado
+
+- **Central Package Management** (#1188) y **xUnit v3** (#1189): cambios de infraestructura de tests sin efecto en el paquete. No adoptados.
+- **Tests multi-contenedor de `OpenBehaviorClosingStrategy`**: el upstream los tiene en `test/MediatR.DependencyInjectionTests`, proyecto que el fork aún no ha creado (fase 1). Se ha portado a `test/AN.MediatR.Tests/MicrosoftExtensionsDI/OpenBehaviorClosingStrategyTests.cs` la parte ejecutable con los contenedores de Microsoft y Lamar. Los casos de `CloseInContainer` con DryIoc y LightInject quedan sin cobertura hasta que exista ese proyecto.
+- Las fases 1, 2 (renombrado a `MediatRServiceCollectionExtensions`) y 3 de este plan siguen sin ejecutar. La fase 5 está hecha salvo la publicación automática y el informe de pruebas; su estado está anotado en la propia fase 5 (sección 6).
+- La **decisión legal** de la sección 3 sigue pendiente y esta actualización la hace más relevante: incorpora unas 350 líneas de algoritmo nuevo en `ServiceRegistrar` y unas 900 de tests escritas después del cambio de licencia del upstream.

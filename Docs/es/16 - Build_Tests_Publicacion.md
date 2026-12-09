@@ -83,7 +83,7 @@ Para cortar una release:
 1. Commit en tu rama de release.
 2. `git tag v12.5.0`.
 3. `git push origin <rama> --tags`.
-4. CI construye el tag → publica el `.nupkg` correspondiente.
+4. El workflow `Release` compila, prueba y empaqueta el tag y deja los paquetes como artefactos del workflow. No los publica: la publicación es un paso manual (ver [CI/CD](#cicd)).
 
 > AN.MediatR arranca su numeración desde el punto de fork v12.5. Los futuros números de versión dependerán de la política SemVer que adopte el equipo AN.
 
@@ -146,7 +146,20 @@ En v12.5 **no hay `InternalsVisibleTo`** en `AN.MediatR.csproj` — el proyecto 
 
 ## CI/CD
 
-El repositorio es CI-friendly: `Build.ps1` corre el pipeline completo local o en CI, `Push.ps1` publica los artefactos.
+Los workflows de GitHub Actions están en `.github/workflows/`:
+
+| Workflow | Cuándo se ejecuta | Qué hace |
+|----------|-------------------|----------|
+| `ci.yml` | Push a `dev` o `main`, cualquier pull request, ejecución manual | Ejecuta `Build.ps1` (build, tests, pack) y sube como artefactos del workflow los resultados `.trx` y los paquetes. Nunca publica paquetes. |
+| `release.yml` | Tags `vMAJOR.MINOR.PATCH`, con sufijo de prerelease opcional | Ejecuta el mismo build sobre el commit del tag, comprueba que cada paquete lleva la versión del tag y tiene su `.snupkg`, y sube los paquetes como artefactos del workflow. No publica en ningún feed. |
+| `devskim.yml` | Push y pull requests a `dev` o `main`, semanal | Ejecuta el linter de seguridad DevSkim y envía los resultados a las alertas de code scanning del repositorio. |
+
+- **Runner:** `ci.yml` y `release.yml` se ejecutan en `windows-latest`. Es el único runner que compila el target `net462`, que solo se añade cuando `IsWindows` es verdadero, así que es el único que construye el mismo paquete que se publica.
+- **SDK:** los dos workflows instalan los SDK de .NET 10 y 11. Esa lista debe seguir a los `TargetFrameworks` de `AN.MediatR.csproj` y `AN.MediatR.Tests.csproj`.
+- **Permisos y secretos:** los dos workflows se ejecutan con `contents: read` y no usan ningún secreto.
+- **Publicación:** se hace a mano con `Publish.ps1` / `devserver-publish.ps1`, como describe [20 - Workflow de publicación NuGet](20%20-%20Workflow_de_publicacion_NuGet.md). La publicación automática desde `release.yml` está pendiente de decidir el feed y su secreto.
+
+`Build.ps1` ejecuta el mismo pipeline en local. Ningún workflow llama a `Push.ps1`; sigue disponible para un push manual.
 
 Variables de entorno usadas por `Push.ps1`:
 
@@ -160,15 +173,16 @@ Variables de entorno usadas por `Push.ps1`:
 
 ## Matriz de frameworks destino
 
-`AN.MediatR` produce binarios para dos TFMs:
+`AN.MediatR` produce binarios para varios TFMs:
 
 | TFM | Notas |
 |-----|-------|
 | `netstandard2.0` | Compatibilidad más amplia. Depende de `Microsoft.Bcl.AsyncInterfaces` para `IAsyncEnumerable`. |
-| `net8.0` | LTS actual. |
-| `net9.0` | STS actual. |
-| `net10.0` | Próxima LTS — soportado en cuanto el SDK esté disponible. |
+| `net10.0` | LTS actual. |
+| `net11.0` | STS actual. |
 | `net462` | .NET Framework 4.6.2, solo producido en builds Windows (condicional en `AN.MediatR.csproj`). |
+
+Los builds `net8.0` y `net9.0` se retiraron cuando ambos runtimes salieron de soporte (noviembre de 2026). Las apps que sigan en .NET 8 o .NET 9 pueden instalar el paquete y reciben el build `netstandard2.0`, con la misma API pública.
 
 `AN.MediatR.Contracts` apunta solo a `netstandard2.0`.
 

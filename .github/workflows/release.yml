@@ -1,46 +1,88 @@
 name: Release
 
+# Builds, tests and packs the tagged source and keeps the packages as workflow
+# artifacts. It deliberately does NOT push to any NuGet feed: the fork publishes
+# by hand with Publish.ps1 / devserver-publish.ps1 (see
+# "Docs/es/20 - Workflow_de_publicacion_NuGet.md"). Add a push step only once the
+# repository owner has chosen a feed and created its secret.
+
 on:
   push:
+    # GitHub filter patterns, not regular expressions: "+" means one or more of
+    # the preceding character and "." is a literal dot, so these match
+    # v2026.0.1 and v2026.1.0-rc.1 but not the upstream-style 12.5.0.
     tags:
-    - '*.*.*'
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+
+permissions:
+  contents: read
+
 jobs:
   build:
-    strategy:
-      matrix: 
-        os: [ubuntu-latest]
-      fail-fast: false
-    runs-on: ubuntu-latest
+    name: Build, test and pack the tagged release
+    # Windows is the only runner that compiles the net462 target of AN.MediatR.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
-    - name: Checkout
-      uses: actions/checkout@v2
-      with:
-        fetch-depth: 0
-    - name: Setup dotnet 6.0
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '6.0.x'
-    - name: Setup dotnet 8.0
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '8.0.100'
-    - name: Build and Test
-      run: ./Build.ps1
-      shell: pwsh
-    - name: Push to MyGet
-      env:
-        NUGET_URL: https://www.myget.org/F/mediatr-ci/api/v3/index.json
-        NUGET_API_KEY: ${{ secrets.MYGET_MEDIATR_CI_API_KEY }}
-      run: ./Push.ps1
-      shell: pwsh
-    - name: Push to NuGet
-      env:
-        NUGET_URL: https://api.nuget.org/v3/index.json
-        NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-      run: ./Push.ps1
-      shell: pwsh
-    - name: Artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: artifacts
-        path: artifacts/**/*
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # MinVer derives the package version from the tags in the history.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Keep this list in step with the TargetFrameworks of
+      # src/AN.MediatR/AN.MediatR.csproj and test/AN.MediatR.Tests/AN.MediatR.Tests.csproj.
+      - name: Setup .NET SDKs
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Build, test and pack
+        run: ./Build.ps1
+        shell: pwsh
+
+      - name: Verify package versions match the tag
+        shell: pwsh
+        run: |
+          $expected = $env:GITHUB_REF_NAME -replace '^v', ''
+          $packages = @(Get-ChildItem -LiteralPath artifacts -File | Where-Object Extension -eq '.nupkg')
+          if ($packages.Count -eq 0) {
+              throw 'No packages were generated.'
+          }
+
+          foreach ($package in $packages) {
+              if (-not $package.Name.EndsWith(".$expected.nupkg")) {
+                  throw "Package '$($package.Name)' does not have the version '$expected' of tag '$env:GITHUB_REF_NAME'."
+              }
+
+              $symbols = [System.IO.Path]::ChangeExtension($package.FullName, '.snupkg')
+              if (-not (Test-Path -LiteralPath $symbols -PathType Leaf)) {
+                  throw "Symbol package is missing for '$($package.Name)'."
+              }
+
+              Write-Host "OK $($package.Name)"
+          }
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: '**/TestResults/*.trx'
+          if-no-files-found: warn
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ github.ref_name }}
+          path: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg
+          if-no-files-found: error

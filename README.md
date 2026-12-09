@@ -87,7 +87,9 @@ With additional methods for open generics and overloads for explicit service typ
   - Notification handler deduplication at dispatch (fixes upstream issue #1118).
   - F# / `inref` assembly scanning resilience (`ServiceRegistrar` catches `ReflectionTypeLoadException`).
   - Nested-generic pipeline behavior support (`AddOpenBehavior(typeof(MyBehavior<,>))` works for `IPipelineBehavior<TRequest, List<T>>`, `IPipelineBehavior<TRequest, Result<T>>`, etc.).
-  - Target frameworks: `netstandard2.0;net8.0;net9.0;net10.0` (+ `net462` on Windows).
+  - Open behaviors, stream behaviors and pre/post-processors whose type parameters don't map one-to-one onto the service interface are closed for the scanned requests, inferring extra type parameters from generic constraints (e.g. `TxBehavior<TRequest, TResponse, TDbContext> where TRequest : ITxCommand<TDbContext>`). `cfg.OpenBehaviorClosingStrategy` chooses whether AN.MediatR or the container closes them.
+  - `MaxGenericTypeRegistrations = 0` and `RegistrationTimeout = 0` now disable those limits, as documented.
+  - Target frameworks: `netstandard2.0;net10.0;net11.0` (+ `net462` on Windows).
   - Dependencies bumped to `Microsoft.Extensions.DependencyInjection.Abstractions` v10.
 
 ### Documentation

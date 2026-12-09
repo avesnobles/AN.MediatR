@@ -86,8 +86,10 @@ It supports three message kinds:
 **Changes relative to stock v12.5** (cherry-picked from upstream v13+, licensing excluded):
 - Notification handler **deduplication** at dispatch time — fixes #1118 where DI containers with contravariant notification-handler resolution (e.g. DryIoc) invoked the same handler twice for derived notifications.
 - **Nested-generic pipeline behavior support** — `AddOpenBehavior(typeof(MyBehavior<,>))` now works correctly when `TResponse` is itself generic (e.g. `List<T>`, `Result<T>`).
+- **Type inference from generic constraints for open behaviors** — open behaviors, stream behaviors and pre/post-processors with type parameters that don't map one-to-one onto the service interface (e.g. `TxBehavior<TRequest, TResponse, TDbContext> where TRequest : ITxCommand<TDbContext>`) are closed for every matching scanned request. `cfg.OpenBehaviorClosingStrategy` chooses whether AN.MediatR or the container closes them.
+- **Generic registration limits** — setting `MaxGenericTypeRegistrations` or `RegistrationTimeout` to `0` now really disables them.
 - **F# assembly scanning resilience** — `ServiceRegistrar` catches `ReflectionTypeLoadException` and falls back to the loadable types, so F# assemblies (and other reflection-unfriendly assemblies) no longer crash `AddMediatR(...)`.
-- **Target frameworks** bumped from `netstandard2.0;net6.0` to `netstandard2.0;net8.0;net9.0;net10.0` plus `net462` on Windows.
+- **Target frameworks** bumped from `netstandard2.0;net6.0` to `netstandard2.0;net10.0;net11.0` plus `net462` on Windows.
 - `Microsoft.Extensions.DependencyInjection.Abstractions` and `Microsoft.Bcl.AsyncInterfaces` bumped to **v10.0.0**.
 - `LangVersion` bumped to **C# 13**.
 

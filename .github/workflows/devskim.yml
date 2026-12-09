@@ -7,28 +7,30 @@ name: DevSkim
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "dev", "main" ]
   pull_request:
-    branches: [ "master" ]
+    branches: [ "dev", "main" ]
   schedule:
     - cron: '25 3 * * 0'
 
 jobs:
   lint:
     name: DevSkim
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-latest
     permissions:
       actions: read
       contents: read
       security-events: write
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Run DevSkim scanner
         uses: microsoft/DevSkim-Action@v1
 
       - name: Upload DevSkim scan results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v2
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: devskim-results.sarif
