@@ -218,6 +218,26 @@ namespace AN.MediatR.Tests
         }
 
         [Fact]
+        public void ShouldNotLetLimitsSetOnAnotherThreadReplaceTheOnesOfTheCurrentRegistration()
+        {
+            var limits = new MediatRServiceConfiguration { MaxTypesClosing = 1 };
+            var typesThatCanClose = new List<List<Type>> { new List<Type> { typeof(int), typeof(string) } };
+
+            // What AddMediatR does first: it stores the limits that its scan reads afterwards.
+            AN.MediatR.Registration.ServiceRegistrar.SetGenericRequestHandlerRegistrationLimitations(limits);
+
+            // Another container being configured at the same time, with the default limits.
+            var otherRegistration = new Thread(() =>
+                AN.MediatR.Registration.ServiceRegistrar.SetGenericRequestHandlerRegistrationLimitations(new MediatRServiceConfiguration()));
+            otherRegistration.Start();
+            otherRegistration.Join();
+
+            Should.Throw<ArgumentException>(() =>
+                AN.MediatR.Registration.ServiceRegistrar.GenerateCombinations(typeof(List<>), typesThatCanClose))
+                .Message.ShouldContain("exceeds the maximum length allowed (1)");
+        }
+
+        [Fact]
         public void ShouldThrowExceptionWhenTimeoutOccurs()
         {
             IServiceCollection services = new ServiceCollection();
