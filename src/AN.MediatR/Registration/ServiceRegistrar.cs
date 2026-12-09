@@ -11,10 +11,13 @@ namespace AN.MediatR.Registration;
 
 public static class ServiceRegistrar
 {
-    private static int MaxGenericTypeParameters;
-    private static int MaxTypesClosing;
-    private static int MaxGenericTypeRegistrations;
-    private static int RegistrationTimeout; 
+    // The limits are set by AddMediatR and read by the scan it runs right after, on the same thread.
+    // They are per thread so that containers configured in parallel, with different limits, do not
+    // overwrite each other's values between those two steps.
+    [ThreadStatic] private static int MaxGenericTypeParameters;
+    [ThreadStatic] private static int MaxTypesClosing;
+    [ThreadStatic] private static int MaxGenericTypeRegistrations;
+    [ThreadStatic] private static int RegistrationTimeout;
 
     public static void SetGenericRequestHandlerRegistrationLimitations(MediatRServiceConfiguration configuration)
     {
