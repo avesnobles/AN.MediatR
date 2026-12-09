@@ -162,7 +162,7 @@ The GitHub Actions workflows live in `.github/workflows/`:
 | `devskim.yml` | Push and pull requests to `dev` or `main`, weekly | Runs the DevSkim security linter and sends the results to the repository's code scanning alerts. |
 
 - **Runner:** `ci.yml` and `release.yml` run on `windows-latest`. It is the only runner that compiles the `net462` target, which is added only when `IsWindows` is true, so it is the only one that builds the same package that is released.
-- **SDKs:** both workflows install the .NET 8, 9 and 10 SDKs. Keep that list in step with the `TargetFrameworks` of `AN.MediatR.csproj` and `AN.MediatR.Tests.csproj`.
+- **SDKs:** both workflows install the .NET 10 and 11 SDKs. Keep that list in step with the `TargetFrameworks` of `AN.MediatR.csproj` and `AN.MediatR.Tests.csproj`.
 - **Permissions and secrets:** both workflows run with `contents: read` and use no secrets.
 - **Publishing:** it is done by hand with `Publish.ps1` / `devserver-publish.ps1`, as described in [20 - Workflow de publicación NuGet](../es/20%20-%20Workflow_de_publicacion_NuGet.md) (Spanish). Automatic publishing from `release.yml` is pending a decision on the feed and its secret.
 

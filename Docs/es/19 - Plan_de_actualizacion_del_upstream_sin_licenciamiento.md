@@ -171,7 +171,7 @@ La única diferencia pública deliberada es la ausencia de `Mediator.LicenseKey`
 
 | Punto | Estado |
 |---|---|
-| 1 y 2 | Hecho. `ci.yml` se ejecuta en push a `dev` y `main` y en pull requests, sobre `windows-latest` (único runner que compila `net462`), con los SDK 8, 9 y 10, checkout con historial completo para MinVer (`actions/checkout@v7`: las acciones `@v4` que proponía este plan ya se ejecutan sobre un Node.js retirado), permisos `contents: read` y artefactos `.trx` y de paquetes. No publica en ningún feed. |
+| 1 y 2 | Hecho. `ci.yml` se ejecuta en push a `dev` y `main` y en pull requests, sobre `windows-latest` (único runner que compila `net462`), con los SDK 10 y 11 (los que piden los frameworks destino tras la actualización de la sección 10), checkout con historial completo para MinVer (`actions/checkout@v7`: las acciones `@v4` que proponía este plan ya se ejecutan sobre un Node.js retirado), permisos `contents: read` y artefactos `.trx` y de paquetes. No publica en ningún feed. |
 | 3 | Pendiente. No se ha añadido `test-report.yml`: falta decidir si se acepta `dorny/test-reporter`. Los `.trx` se suben como artefacto. |
 | 4 | Hecho en parte. `release.yml` ya no referencia MyGet, NuGet.org ni secretos heredados: con un tag `v*.*.*` compila, prueba, empaqueta, comprueba que la versión de los paquetes coincide con el tag y deja los paquetes como artefactos. **No publica.** Quedan por decidir el feed, el secreto, la firma de paquetes y el SBOM propios; hasta entonces la publicación sigue siendo manual con `Publish.ps1` / `devserver-publish.ps1`. |
 | 5 | Hecho. `devskim.yml` se conserva, ahora sobre `dev` y `main` y con runner y acciones vigentes. |
@@ -264,5 +264,5 @@ Se mantiene, igual que en el upstream, que el escaneo de `AutoRegisterRequestPro
 
 - **Central Package Management** (#1188) y **xUnit v3** (#1189): cambios de infraestructura de tests sin efecto en el paquete. No adoptados.
 - **Tests multi-contenedor de `OpenBehaviorClosingStrategy`**: el upstream los tiene en `test/MediatR.DependencyInjectionTests`, proyecto que el fork aún no ha creado (fase 1). Se ha portado a `test/AN.MediatR.Tests/MicrosoftExtensionsDI/OpenBehaviorClosingStrategyTests.cs` la parte ejecutable con los contenedores de Microsoft y Lamar. Los casos de `CloseInContainer` con DryIoc y LightInject quedan sin cobertura hasta que exista ese proyecto.
-- Las fases 1, 2 (renombrado a `MediatRServiceCollectionExtensions`), 3 y 5 de este plan siguen sin ejecutar.
+- Las fases 1, 2 (renombrado a `MediatRServiceCollectionExtensions`) y 3 de este plan siguen sin ejecutar. La fase 5 está hecha salvo la publicación automática y el informe de pruebas; su estado está anotado en la propia fase 5 (sección 6).
 - La **decisión legal** de la sección 3 sigue pendiente y esta actualización la hace más relevante: incorpora unas 350 líneas de algoritmo nuevo en `ServiceRegistrar` y unas 900 de tests escritas después del cambio de licencia del upstream.
