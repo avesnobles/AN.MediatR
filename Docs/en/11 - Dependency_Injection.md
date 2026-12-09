@@ -118,6 +118,8 @@ cfg.AutoRegisterRequestProcessors = true;
 
 Enables scanning for `IRequestPreProcessor<>` / `IRequestPostProcessor<,>` implementations. Off by default (you must call `AddRequestPreProcessor` / `AddRequestPostProcessor` explicitly).
 
+The scan only picks up open generic processors with as many type parameters as the service interface (one for `IRequestPreProcessor<>`, two for `IRequestPostProcessor<,>`). An open processor with extra type parameters, such as `ContextPreProcessor<TRequest, TDbContext>`, is ignored by the scan: add it with `AddOpenRequestPreProcessor` / `AddOpenRequestPostProcessor`.
+
 ### Behavior / processor registration (see [Core Interfaces](04%20-%20Core_Interfaces.md))
 
 ```csharp
@@ -137,6 +139,22 @@ cfg.AddOpenRequestPostProcessor(typeof(AuditPostProcessor<,>));
 ```
 
 Each method has overloads for explicit service type, closed generic impl, open generic impl, and optional `ServiceLifetime`.
+
+### Open behavior closing strategy
+
+```csharp
+cfg.OpenBehaviorClosingStrategy = OpenBehaviorClosingStrategy.CloseForScannedRequests; // default
+cfg.OpenBehaviorClosingStrategy = OpenBehaviorClosingStrategy.CloseInContainer;
+```
+
+Decides who closes open behaviors and processors whose type parameters don't map one-to-one, in order, onto the service interface (such as `Behavior<TRequest, TItem> : IPipelineBehavior<TRequest, List<TItem>>`). Open generics that do map one-to-one (`Behavior<TRequest, TResponse>`) are always registered as open generics.
+
+| Value | Behavior |
+|-------|----------|
+| `CloseForScannedRequests` | AN.MediatR scans the registered assemblies for request types and registers a closed implementation for each matching request. Requests outside the scanned assemblies, including closed generic request types, don't get the behavior. |
+| `CloseInContainer` | AN.MediatR registers only the open generic and the container closes it when each request is resolved. Use it with containers that close open generics by matching the service type (DryIoc, LightInject, Autofac) when requests come from assemblies that aren't scanned. The Microsoft and Stashbox containers close open generics positionally: they skip or fail on these behaviors, and reject at build time an open generic whose number of type parameters differs from the service interface. |
+
+Implementations with a type parameter that only appears in a constraint can't be closed by any container, so they are closed for the scanned requests under both strategies.
 
 ### Generic registration limits
 
@@ -211,7 +229,7 @@ The limits therefore act as **guard rails**:
 - `MaxGenericTypeRegistrations`: "refuse if the total number of combinations exceeds N" (default 125,000).
 - `RegistrationTimeout`: a hard wall-clock limit on the whole registration process (default 15 seconds).
 
-Any violation throws a descriptive exception. Set a limit to `0` to disable.
+Any violation throws a descriptive exception. Set a limit to `0` (or a negative `RegistrationTimeout`) to disable it; each limit is disabled independently.
 
 ---
 
@@ -254,50 +272,63 @@ public static void AddRequiredServices(IServiceCollection services, MediatRServi
             typeof(RequestExceptionActionProcessorBehavior<,>), typeof(IRequestExceptionAction<,>));
     }
 
-    // 5) Pre/post-processor behaviors
+    // 5) Requests found in the scanned assemblies, computed only if something needs explicit closing
+    var requests = new Lazy<IEnumerable<(Type, Type)>>(() =>
+        FindRequestTypes(serviceConfiguration.AssembliesToRegister, streamRequests: false));
+    var streamRequests = new Lazy<IEnumerable<(Type, Type)>>(() =>
+        FindRequestTypes(serviceConfiguration.AssembliesToRegister, streamRequests: true));
+    var strategy = serviceConfiguration.OpenBehaviorClosingStrategy;
+
+    // 6) Open processors added during scanning (AutoRegisterRequestProcessors) that the container
+    //    can't close positionally go through the same closing strategy as explicitly added ones
+    var scanned  = serviceConfiguration.ScannedOpenProcessorRegistrations;
+    var autoPre  = TakeOpenRegistrationsRequiringExplicitClosing(services, scanned, typeof(IRequestPreProcessor<>), strategy);
+    var autoPost = TakeOpenRegistrationsRequiringExplicitClosing(services, scanned, typeof(IRequestPostProcessor<,>), strategy);
+    RegisterOpenGenericServices(services, autoPre,  typeof(IRequestPreProcessor<>),   requests, strategy);
+    RegisterOpenGenericServices(services, autoPost, typeof(IRequestPostProcessor<,>), requests, strategy);
+
+    // 7) Pre/post-processor behaviors
     if (serviceConfiguration.RequestPreProcessorsToRegister.Any())
     {
         services.TryAddEnumerable(new ServiceDescriptor(typeof(IPipelineBehavior<,>),
             typeof(RequestPreProcessorBehavior<,>), ServiceLifetime.Transient));
-        services.TryAddEnumerable(serviceConfiguration.RequestPreProcessorsToRegister);
+        RegisterOpenGenericServices(services, serviceConfiguration.RequestPreProcessorsToRegister,
+            typeof(IRequestPreProcessor<>), requests, strategy);
     }
     if (serviceConfiguration.RequestPostProcessorsToRegister.Any())
     {
         services.TryAddEnumerable(new ServiceDescriptor(typeof(IPipelineBehavior<,>),
             typeof(RequestPostProcessorBehavior<,>), ServiceLifetime.Transient));
-        services.TryAddEnumerable(serviceConfiguration.RequestPostProcessorsToRegister);
+        RegisterOpenGenericServices(services, serviceConfiguration.RequestPostProcessorsToRegister,
+            typeof(IRequestPostProcessor<,>), requests, strategy);
     }
 
-    // 6) Explicit pipeline behaviors
-    foreach (var serviceDescriptor in serviceConfiguration.BehaviorsToRegister)
-    {
-        services.TryAddEnumerable(serviceDescriptor);
-
-        // For open behaviors whose TResponse is a nested generic (e.g. List<T>, Result<T>),
-        // the DI container cannot close them correctly via positional mapping.
-        // Register explicitly-closed versions by scanning assemblies for matching request types.
-        if (serviceDescriptor.ImplementationType != null
-            && serviceDescriptor.ServiceType == typeof(IPipelineBehavior<,>)
-            && serviceDescriptor.ImplementationType.IsOpenGeneric()
-            && HasNestedGenericResponseType(serviceDescriptor.ImplementationType))
-        {
-            RegisterClosedBehaviorsFromAssemblies(
-                serviceDescriptor.ImplementationType, services,
-                serviceConfiguration.AssembliesToRegister, serviceDescriptor.Lifetime);
-        }
-    }
-
-    // 7) Explicit stream behaviors
-    foreach (var sd in serviceConfiguration.StreamBehaviorsToRegister)
-        services.TryAddEnumerable(sd);
+    // 8) Explicit pipeline and stream behaviors
+    RegisterOpenGenericServices(services, serviceConfiguration.BehaviorsToRegister,
+        typeof(IPipelineBehavior<,>), requests, strategy);
+    RegisterOpenGenericServices(services, serviceConfiguration.StreamBehaviorsToRegister,
+        typeof(IStreamPipelineBehavior<,>), streamRequests, strategy);
 }
 ```
 
-### Nested-generic response types
+`RegisterOpenGenericServices` adds each descriptor with `TryAddEnumerable`, except the open implementations that need explicit closing: for those it registers one closed implementation per matching request instead of the open generic.
 
-If your open behavior's `TResponse` is itself generic (e.g. `IPipelineBehavior<TRequest, List<T>>` or `IPipelineBehavior<TRequest, Result<T>>`), `Microsoft.Extensions.DependencyInjection` cannot close it purely by positional mapping of the outer generics. `ServiceRegistrar.RegisterClosedBehaviorsFromAssemblies` detects this case via `HasNestedGenericResponseType`, walks every `IRequest<T>` in the scanned assemblies, matches the nested pattern (via the internal `TryMatchType`), and registers an explicitly-closed `IPipelineBehavior<ConcreteRequest, ConcreteResponse>` for each match.
+### Open implementations that need explicit closing
 
-You don't need to do anything special — just register the open behavior with `cfg.AddOpenBehavior(typeof(MyBehavior<,>))` and AN.MediatR handles the closing.
+`Microsoft.Extensions.DependencyInjection` closes open generics positionally, which only works when the implementation's type parameters map one-to-one, in order, onto the service interface (`Behavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>`). Anything else needs explicit closing (`ServiceRegistrar.RequiresExplicitClosing`):
+
+- a nested generic in the service arguments, e.g. `IPipelineBehavior<TRequest, List<T>>` or `IPipelineBehavior<TRequest, Result<T>>`;
+- extra type parameters, e.g. `TransactionBehavior<TRequest, TResponse, TDbContext>`;
+- reordered type parameters;
+- implementing the service interface more than once.
+
+For those, `RegisterClosedImplementations` walks every `IRequest`, `IRequest<T>` (or `IStreamRequest<T>` for stream behaviors) in the scanned assemblies, matches the service arguments structurally (`TryMatchType`), infers the remaining type parameters from the generic constraints (`ExpandBindingsFromConstraints`) and registers an explicitly-closed implementation for each match. Combinations that don't satisfy every constraint are discarded. If a type parameter can't be inferred at all, `ValidateTypeParametersCanBeInferred` throws `InvalidOperationException` during `AddMediatR(...)`.
+
+This covers pipeline behaviors, stream behaviors and pre/post-processors added through the configuration (`AddOpenBehavior`, `AddOpenStreamBehavior`, `AddOpenRequestPreProcessor`, `AddOpenRequestPostProcessor`), and the open processors found by `AutoRegisterRequestProcessors`. Remember that the scan only finds processors with as many type parameters as the service interface, so among the scanned ones only those with a nested generic or reordered parameters are closed this way.
+
+Registrations you add to the `IServiceCollection` yourself are left as they are, whether keyed or not: AN.MediatR only replaces the open registrations it created.
+
+You don't need to do anything special — just register the open behavior with `cfg.AddOpenBehavior(typeof(MyBehavior<,>))` and AN.MediatR handles the closing. To leave the closing to the container instead, see [Open behavior closing strategy](#open-behavior-closing-strategy).
 
 ### F# and other awkward assemblies
 

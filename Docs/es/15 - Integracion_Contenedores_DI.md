@@ -243,7 +243,9 @@ Si registras `IMediator` como scoped, debes **resolverlo dentro de un scope**. L
 
 ### 3. Registro de behaviors de genérico abierto
 
-Si tu behavior tiene un tipo de respuesta genérico anidado (p. ej. `IPipelineBehavior<TRequest, Result<T>>`), la mayoría de contenedores no pueden auto-cerrarlo. El registrar nativo de AN.MediatR lo gestiona vía `RegisterClosedBehaviorsFromAssemblies` — basta con registrar el behavior abierto con `cfg.AddOpenBehavior(...)` y las variantes cerradas se generan automáticamente. Para contenedores de terceros que no pasen por `AddMediatR(...)`, quizá necesites registrar cada variante cerrada manualmente o usar funcionalidades específicas del contenedor.
+Si los parámetros de tipo de tu behavior abierto no se corresponden uno a uno con `IPipelineBehavior<TRequest, TResponse>` — un tipo de respuesta genérico anidado como `IPipelineBehavior<TRequest, Result<T>>`, o parámetros adicionales enlazados mediante restricciones — la mayoría de contenedores no pueden auto-cerrarlo. El registrar nativo de AN.MediatR lo gestiona vía `RegisterClosedImplementations` — basta con registrar el behavior abierto con `cfg.AddOpenBehavior(...)` y las variantes cerradas se generan automáticamente para las requests escaneadas.
+
+Los contenedores que cierran genéricos abiertos emparejando el tipo de servicio (DryIoc, LightInject, Autofac) pueden hacer el cierre ellos mismos, también para requests de fuera de los ensamblados escaneados: pon `cfg.OpenBehaviorClosingStrategy = OpenBehaviorClosingStrategy.CloseInContainer`. No uses esa estrategia con los contenedores de Microsoft o Stashbox, que cierran posicionalmente. Para contenedores de terceros que no pasen por `AddMediatR(...)`, quizá necesites registrar cada variante cerrada manualmente o usar funcionalidades específicas del contenedor.
 
 ### 4. Caché de wrappers
 
