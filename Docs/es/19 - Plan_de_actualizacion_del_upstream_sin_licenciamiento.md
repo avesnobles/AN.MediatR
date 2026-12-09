@@ -82,7 +82,7 @@ Las únicas diferencias de código de producción observadas frente al upstream 
 
 | Archivo upstream | Tratamiento en `AN.MediatR` |
 |---|---|
-| `.github/workflows/ci.yml` | Adoptar la estructura actual: .NET 8/9/10, `actions/checkout@v4`, artefactos `.trx`, permisos mínimos y rama principal real del fork. Sustituir nombres de paquete, feeds y secretos. |
+| `.github/workflows/ci.yml` | Adoptar la estructura actual: los SDK que pidan los `TargetFrameworks` de los proyectos (hoy .NET 10 y 11), las versiones mayores vigentes de las acciones (hoy `actions/checkout@v7`), artefactos `.trx`, permisos mínimos y las ramas reales del fork (`dev` y `main`). Sustituir nombres de paquete, feeds y secretos. |
 | `.github/workflows/test-report.yml` | Añadirlo si el repositorio usa GitHub Actions: permite publicar resultados de PRs, incluidos forks, con el token adecuado en un flujo separado. |
 | `.github/workflows/release.yml` | Portar sólo build, test, empaquetado, SBOM y adjuntos que sean útiles. No copiar OIDC de Azure, Key Vault, certificado, feeds Feedz.io/MyGet ni secretos de Lucky Penny. Configurarlos sólo con credenciales y URLs propias. |
 | `Build.ps1`, `BuildContracts.ps1`, `Push.ps1` | Actualizar rutas para ambos proyectos `AN.*`; conservar el empaquetado de ambos paquetes del fork. Mantener `--skip-duplicate` si la política de publicación lo requiere. |
@@ -159,7 +159,7 @@ La única diferencia pública deliberada es la ausencia de `Mediator.LicenseKey`
 
 ### Fase 5 — CI/CD y supply chain
 
-1. Actualizar CI a SDKs 8, 9 y 10, acciones v4, checkout completo para MinVer y generación de artefactos `.trx`.
+1. Actualizar CI a los SDK que pidan los `TargetFrameworks` de los proyectos (hoy 10 y 11; eran 8, 9 y 10 cuando se escribió este plan), a las versiones mayores vigentes de las acciones, con checkout completo para MinVer y generación de artefactos `.trx`.
 2. Configurar CI para la rama principal real del fork (`main` en el remoto actual, salvo cambio explícito) y permisos de sólo lectura.
 3. Añadir el flujo de informe de pruebas separado, si se acepta el uso de `dorny/test-reporter`; validar específicamente una PR procedente de un fork.
 4. Adaptar release a la identidad de `AN.MediatR`: repositorio, autor, namespace SBOM, feed, firma y secretos propios. Las secciones de OIDC/Key Vault sólo se habilitan con infraestructura propia.
